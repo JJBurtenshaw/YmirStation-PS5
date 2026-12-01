@@ -45,7 +45,19 @@ const char *update_message(void)
     return message;
 }
 
-/* "1.10.0" > "1.9.2" */
+/* a release candidate's number ("1.0.0-rc8": 8), or -1 for a release ("1.0.0", no "-") */
+static int candidate(const char *v)
+{
+    const char *dash = strchr(v, '-');
+    if (!dash)
+        return -1;
+    const char *d = dash;
+    while (*d && (*d < '0' || *d > '9'))
+        ++d;
+    return *d ? atoi(d) : 0;
+}
+
+/* "1.10.0" > "1.9.2", and a release > its candidates: "1.0.0" > "1.0.0-rc8" > "1.0.0-rc7" */
 static bool newer(const char *a, const char *b)
 {
     int x[3] = {0}, y[3] = {0};
@@ -54,7 +66,10 @@ static bool newer(const char *a, const char *b)
     for (int i = 0; i < 3; ++i)
         if (x[i] != y[i])
             return x[i] > y[i];
-    return false;
+    const int ca = candidate(a), cb = candidate(b);
+    if (ca < 0 || cb < 0)
+        return ca < 0 && cb >= 0; /* the release is newer than a candidate; two releases are the same */
+    return ca > cb;
 }
 
 /* the value of "key": "..." after `from` in a JSON text */

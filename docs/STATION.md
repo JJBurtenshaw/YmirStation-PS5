@@ -26,15 +26,15 @@ system tests a switch from the profile, never a system's name.
 ## 2. Start it
 
 ```bash
-python3 tools/new-station.py md MegaStation PPSA98645 --accent '#e03a3a'
-make SYSTEM=md
+python3 tools/new-station.py gb PocketStation PPSA98647 --accent '#8bc34a'
+make SYSTEM=gb
 ```
 
-That gives an app that installs (`dist/PPSA98645/`), shows its own name, icon, background and case art, keeps its files
-in `/data/MegaStation/`, and runs the test core. Pick a title ID nobody uses: YmirStation is PPSA98642, TurboStation
-PPSA98643, StubStation PPSA98644.
+That gives an app that installs (`dist/PPSA98647/`), shows its own name, icon, background and case art, keeps its files
+in `/data/PocketStation/`, and runs the test core. Pick a title ID nobody uses: YmirStation is PPSA98642, TurboStation
+PPSA98643, StubStation PPSA98644, MegaStation PPSA98645, CycleStation PPSA98646.
 
-`tools/station/` builds and uploads any system: `tools/station/build.sh md && tools/station/upload.sh md`.
+`tools/station/` builds and uploads any system: `tools/station/build.sh gb && tools/station/upload.sh gb`.
 
 ## 3. The profile's switches
 

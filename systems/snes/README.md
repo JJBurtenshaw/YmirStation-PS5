@@ -8,6 +8,13 @@ CycleStation runs [bsnes](https://github.com/bsnes-emu/bsnes), Near's accuracy-f
 the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the Super
 Nintendo.
 
+<p align="center">
+  <img src="systems/snes/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Mega Man X3's box in front">
+  <img src="systems/snes/docs/screenshots/open-box.jpg" width="49%" alt="Kirby's Dream Land 3's box open, its cartridge out in front, with its details">
+  <img src="systems/snes/docs/screenshots/yoshis-island.jpg" width="49%" alt="Yoshi's Island running at 60 frames a second, the Super FX 2 chip emulated">
+  <img src="systems/snes/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over A.S.P. Air Strike Patrol, with its save state slots">
+</p>
+
 ## Accuracy first
 
 bsnes can run in two ways: with shortcuts (a scanline renderer, a faster sound chip, coprocessors a step behind the CPU)
@@ -62,6 +69,9 @@ Low, High): all 9 runs pass.
   (Settings > Library > Use scraped art beside games).
 - **Zipped games and firmware packs**: a zipped game plays as it is, and a zip in the BIOS folder counts as the files
   in it.
+- **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
+  network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
+  can be done from there too.
 - **Eight themes**: CycleStation's own four (Super Nintendo, from the American console's purple; Super Famicom; Mode 7
   and Satellaview) and Arcade, Bubblegum, Midnight and Terminal, each with its own colours, fonts and shelf.
 
@@ -112,7 +122,9 @@ are used too, known or not.
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
    says *"Can't start the game or app"* (CE-107750-0).
 3. **Restart ShadowMountPlus** (or the console). CycleStation appears on the home screen.
-4. **Start CycleStation once.** It creates its folders in `/data/CycleStation/`.
+4. **Start CycleStation once.** It creates its folders in `/data/CycleStation/` and opens a short setup: the language, then
+   either the whole setup from your phone's or computer's browser (scan the QR code it shows, then *Finished setting
+   up*) or the setup's pages one at a time on the console. Pressing Cross through every page keeps the usual choices.
 5. **Add any coprocessor firmware** to `/data/CycleStation/bios/`, directly in the folder, under any name: it is
    recognised by its contents. (Optional: most games need none.)
 6. **Add your games** to `/data/CycleStation/games/`, all together or in folders of your own: every `.sfc` and `.smc`

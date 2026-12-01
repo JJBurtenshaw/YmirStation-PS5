@@ -10,7 +10,9 @@ PS5 follows [YmirPS5](https://github.com/Wamphyre/YmirPS5) by Wamphyre, and Ymir
 settings folders, so an existing YmirPS5 setup shows up as it is.
 
 <p align="center">
-  <img src="systems/saturn/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Saturn cases in 3D, Virtua Fighter 2 in front">
+  <img src="systems/saturn/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Virtua Fighter 2's case open, its disc inside">
+  <img src="systems/saturn/docs/screenshots/grid.jpg" width="49%" alt="The grid of covers, Sonic R chosen, in a light theme">
+  <img src="systems/saturn/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over Saturn Bomberman, with its save state slots">
   <img src="systems/saturn/docs/screenshots/virtua-gun.jpg" width="49%" alt="A light-gun game with the Virtua Gun's crosshair">
 </p>
 
@@ -53,6 +55,9 @@ YmirStation is built to play Saturn games as the console does:
 - **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc scans already scraped with
   Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library >
   Use scraped art beside games).
+- **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
+  network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
+  can be done from there too.
 - **Eight themes**: the Saturn's own four (Saturn, Saturn Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight and
   Terminal, each with its own colours, fonts and shelf.
 
@@ -97,7 +102,9 @@ dump".
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
    says *"Can't start the game or app"* (CE-107750-0).
 3. **Restart ShadowMountPlus** (or the console). YmirStation appears on the home screen.
-4. **Start YmirStation once.** It creates its folders in `/data/YmirStation/`.
+4. **Start YmirStation once.** It creates its folders in `/data/YmirStation/` and opens a short setup: the language, then
+   either the whole setup from your phone's or computer's browser (scan the QR code it shows, then *Finished setting
+   up*) or the setup's pages one at a time on the console. Pressing Cross through every page keeps the usual choices.
 5. **Add your BIOS** to `/data/YmirStation/bios/`, directly in the folder. Any name works: `saturn_bios.bin`,
    `sega_101.bin` and `mpr-17933.bin` are looked for first, then any file of exactly 512 KB.
 6. **Add your games** to `/data/YmirStation/games/`, all together or in folders of your own: every `.chd`, `.cue` and

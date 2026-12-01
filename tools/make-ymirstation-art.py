@@ -2,8 +2,8 @@
 """YmirStation's own artwork, original placeholder pictures in place of SwanStationPS5's (its duck, its logo and the
 PlayStation logo of its "no cover" picture):
 
-  systems/saturn/sce_sys/icon0.png     the app's icon on the PS5 home screen (512x512, transparent around the
-                                       logo): YmirStation's logo, systems/saturn/art/ymirstation-logo.png (1024x1024)
+  systems/saturn/sce_sys/icon0.png     the app's icon on the PS5 home screen (512x512): YmirStation's logo,
+                                       systems/saturn/art/ymirstation-logo.png, as tools/station_icon.py makes every app's
   (systems/saturn/sce_sys/launch-background-source.png, the home screen's and launch screen's background, 3840x2160, is YmirStation's
   own artwork, not drawn here: tools/make_dds.py turns it into pic0.dds and pic1.dds)
   systems/saturn/assets/nocover.png    the picture of a game whose cover hasn't come (500x500)
@@ -15,10 +15,14 @@ your own picture of the same size. Run from the repository, then tools/make_dds.
 
 SPDX-License-Identifier: GPL-3.0-or-later
 """
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from station_icon import make_icon  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGO = ROOT / "systems" / "saturn" / "art" / "ymirstation-logo.png"
@@ -100,9 +104,8 @@ def text_size(draw, text, font):
 
 
 def icon():
-    """The logo (systems/saturn/art/ymirstation-logo.png, transparent) at 512x512. Shrunk with premultiplied alpha, so its
-    transparent pixels' colour doesn't fringe the edges."""
-    return Image.open(LOGO).convert("RGBA").convert("RGBa").resize((512, 512), Image.LANCZOS).convert("RGBA")
+    """The logo (systems/saturn/art/ymirstation-logo.png, transparent) as every Station app's icon (tools/station_icon.py)"""
+    return make_icon(Image.open(LOGO))
 
 
 def no_cover():

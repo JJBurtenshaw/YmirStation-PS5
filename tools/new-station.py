@@ -5,12 +5,12 @@ emulator goes in (docs/STATION.md, "Plugging in an emulator").
 
   python3 tools/new-station.py <system> <AppName> <TITLE_ID> [--accent '#e03a3a'] [--usb <folder>] [--no-art]
 
-  python3 tools/new-station.py md MegaStation PPSA98645 --accent '#e03a3a'
+  python3 tools/new-station.py gb PocketStation PPSA98647 --accent '#8bc34a'
 
 <system>     the short name, lower case: the profile src/profiles/<system>.h, `make SYSTEM=<system>`, systems/<system>/
 <AppName>    the app's name: its title on the home screen, its data folder /data/<AppName>, its .ini and log
 <TITLE_ID>   PPSA and five digits, not one already used (YmirStation PPSA98642, TurboStation PPSA98643, StubStation
-             PPSA98644)
+             PPSA98644, MegaStation PPSA98645, CycleStation PPSA98646)
 
 It writes:
   src/profiles/<system>.h              from profiles/stub.h: names, title ID, folders, version 0.1.0, the test core
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-USED_IDS = {"PPSA98642", "PPSA98643", "PPSA98644"}
+USED_IDS = {"PPSA98642", "PPSA98643", "PPSA98644", "PPSA98645", "PPSA98646"}
 
 
 def fail(message):
@@ -63,7 +63,7 @@ def main():
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,23}", name):
         fail("the app's name is letters and digits, 3 to 24 of them (MegaStation)")
     if not re.fullmatch(r"PPSA\d{5}", title_id):
-        fail("the title ID is PPSA and five digits (PPSA98645)")
+        fail("the title ID is PPSA and five digits (PPSA98647)")
     if title_id in USED_IDS:
         fail(f"{title_id} is already used")
     if not re.fullmatch(r"#?[0-9a-fA-F]{6}", args.accent):

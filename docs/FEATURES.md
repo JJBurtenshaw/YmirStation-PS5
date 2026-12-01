@@ -1,7 +1,8 @@
 # Features in detail
 
 The longer story of what the app's README sums up under *Also in the app*: playing from a network share, zipped games
-and BIOS packs, art already scraped for another frontend, and how each game's frames reach the screen.
+and BIOS packs, art already scraped for another frontend, settings from your phone, and how each game's frames reach
+the screen.
 
 ## Each game at its own pace
 
@@ -73,3 +74,17 @@ the game next to it, still comes first. A copy sized for the screen (covers up t
 height) is kept on the console, so a share's pictures are read once, and again only when they change (a library scraped
 again). Settings > Library > Use scraped art beside games turns it all off, and with it the few looks at the share it
 costs.
+
+## Settings from your phone
+
+Every setting is also on a small web page that the app serves on your network, so a phone or a computer on the same
+network can change them with a real keyboard: NFS share addresses, folder names, the theme, anything in Settings.
+
+- **Turning it on**: Settings > System > Settings from your phone. The page's QR code and address
+  (`http://<the console's address>:8095/`) show beside it; scan the code or type the address.
+- **At the first start**, the setup's second page offers the same: the whole setup from the phone, then *Finished
+  setting up* on the console, or *Set up here instead* for the setup's pages one at a time.
+- A change made on the phone applies on the console at once, with a notice saying what changed.
+- **Saves**: the page also lists each game's save slots, to download a save or upload one, and to write a note on a slot.
+
+The page is only on your own network, with no password: turn it off if others share that network.

@@ -25,6 +25,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from station_icon import make_icon  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 FONT = ROOT / "assets" / "fonts" / "Montserrat-700.ttf"
 if not FONT.exists():
@@ -118,19 +121,7 @@ def main():
     mark = own_logo(source) if own else logo(accent)
     mark.save(base / "art" / meta.get("logo", "station-logo.png"), optimize=True)
 
-    icon = Image.new("RGB", (512, 512), (8, 9, 14))
-    if own:  # the app's own logo, alone, filling most of the square (as TurboStation's)
-        lw = 470
-        small = mark.resize((lw, round(mark.height * lw / mark.width)), Image.LANCZOS)
-        icon.paste(small, ((512 - lw) // 2, (512 - small.height) // 2), small)
-    else:
-        small = mark.resize((400, round(mark.height * 400 / mark.width)), Image.LANCZOS)
-        icon.paste(small, (56, 60), small)
-        d = ImageDraw.Draw(icon)
-        f = ImageFont.truetype(str(FONT), 52)
-        l, t, r, b = f.getbbox(name)
-        d.text(((512 - (r - l)) / 2 - l, 420 - t), name, font=f, fill=(245, 247, 250))
-    icon.save(sce / "icon0.png", optimize=True)
+    make_icon(mark).save(sce / "icon0.png", optimize=True)  # as every Station app's (tools/station_icon.py)
 
     # the app's own background (art/<name>-background-source.png, 16:9) in place of the drawn one
     back_source = base / "art" / (name.lower() + "-background-source.png")

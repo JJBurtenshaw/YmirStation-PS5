@@ -28,6 +28,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from station_icon import make_icon  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "systems" / "pce" / "art"
 SCE = ROOT / "systems" / "pce" / "sce_sys"
@@ -71,12 +74,8 @@ def main():
     logo = logo.resize((w, round(logo.height * w / logo.width)), Image.LANCZOS)
     logo.save(ART / "turbostation-logo.png", optimize=True)
 
-    # the icon: the logo as it is, on its black, filling most of the square
-    icon = Image.new("RGB", (512, 512), (5, 5, 9))
-    lw = 470
-    small = logo.resize((lw, round(logo.height * lw / logo.width)), Image.LANCZOS)
-    icon.paste(small, ((512 - lw) // 2, (512 - small.height) // 2), small)
-    icon.save(SCE / "icon0.png", optimize=True)
+    # the icon: as every Station app's (tools/station_icon.py)
+    make_icon(logo).save(SCE / "icon0.png", optimize=True)
 
     # the home screen's background
     background = Image.open(ART / "turbostation-background-source.png").convert("RGB")

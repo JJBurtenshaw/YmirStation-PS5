@@ -1,6 +1,7 @@
 /*
  * Station - the first start's setup: a few pages before the shelf, each with the usual choice already made, so ✕
- * through all of them is a fine setup. Language (the console's to begin with), theme (the shelf behind changes as it
+ * through all of them is a fine setup. Language (the console's to begin with), the whole setup from a phone (or the
+ * console's pages, one at a time), theme (the shelf behind changes as it
  * is chosen), where the games are (the drives' folder, NFS shares), the BIOS each system needs, the screen and the
  * sound, the game menu's buttons, and going online (covers, update checks). Opened when there are no settings yet, after
  * a reset to the factory settings, and from Settings > About > Run setup again.
@@ -24,6 +25,7 @@
 enum
 {
     PG_LANGUAGE,
+    PG_PHONE, /* the whole setup from a phone's or a computer's browser, or Continue for the console's pages */
     PG_THEME,
     PG_GAMES,
     PG_BIOS,
@@ -79,7 +81,8 @@ static int rows_of(int page)
     switch (page)
     {
     case PG_LANGUAGE: return LANG_COUNT; /* no Continue: ✕ on a language goes on */
-    case PG_THEME: return THEME_COUNT + 1;
+    case PG_PHONE: return 2;    /* from the phone (then: Finished setting up), set up here instead */
+    case PG_THEME: return THEME_COUNT; /* no Continue: ✕ on a theme goes on */
     case PG_GAMES: return 3;    /* the drives' folder, add an NFS share */
     case PG_SCREEN: return 4;   /* video output, sound delay, the frame rate */
     case PG_CONTROLS: return 5; /* the game menu's buttons, how long they're held, its reminder, how long notices stay */
@@ -91,13 +94,15 @@ static int rows_of(int page)
 
 static bool on_continue(void)
 {
-    return U.page != PG_LANGUAGE && U.row == rows_of(U.page) - 1;
+    return U.page != PG_LANGUAGE && U.page != PG_THEME && U.row == rows_of(U.page) - 1;
 }
 
 /* "Continue" has another meaning elsewhere (a game's, 続きから): the setup's own words */
 static const char *continue_label(void)
 {
-    return U.page + 1 == PG_COUNT ? tr("Finish") : i18n_get() == LANG_EN ? "Continue" : tr("Continue (setup)");
+    return U.page + 1 == PG_COUNT ? tr("Finish")
+           : U.page == PG_PHONE   ? tr("Set up here instead")
+           : i18n_get() == LANG_EN ? "Continue" : tr("Continue (setup)");
 }
 
 static void set_both_int(int *global, int *current, int v)
@@ -218,20 +223,29 @@ static void change(int delta)
     sfx_play(SFX_CLICK);
 }
 
-/* the theme page's list is two columns: Up / Down in a column (Continue under both), Left / Right across */
+/* the theme page's list is two columns: Up / Down in a column (round at its ends), Left / Right across */
 static void theme_move(uint32_t pressed)
 {
-    const int half = (THEME_COUNT + 1) / 2, cont = THEME_COUNT;
+    const int half = (THEME_COUNT + 1) / 2;
+    const int col = U.row >= half ? half : 0, len = col ? THEME_COUNT - half : half;
     if (pressed & BIT(BTN_DOWN))
-        U.row = U.row == cont ? 0 : (U.row % half == half - 1 || U.row + 1 >= THEME_COUNT) ? cont : U.row + 1;
+        U.row = col + (U.row - col + 1) % len;
     if (pressed & BIT(BTN_UP))
-        U.row = U.row == cont ? (app.global.theme >= 0 && app.global.theme < THEME_COUNT ? app.global.theme : 0)
-                : U.row % half == 0 ? cont
-                                    : U.row - 1;
-    if (U.row < cont && (pressed & BIT(BTN_RIGHT)) && U.row < half && U.row + half < THEME_COUNT)
+        U.row = col + (U.row - col + len - 1) % len;
+    if ((pressed & BIT(BTN_RIGHT)) && U.row < half && U.row + half < THEME_COUNT)
         U.row += half;
-    if (U.row < cont && (pressed & BIT(BTN_LEFT)) && U.row >= half)
+    if ((pressed & BIT(BTN_LEFT)) && U.row >= half)
         U.row -= half;
+}
+
+/* from the phone: its page is up (its code shows here), and Finished setting up takes its place */
+static void phone_on(void)
+{
+    if (!app.global.remote)
+    {
+        app.global.remote = app.settings.remote = true;
+        remote_update(true);
+    }
 }
 
 static void input(uint32_t pressed)
@@ -292,6 +306,16 @@ static void input(uint32_t pressed)
             textinput_open(SCREEN_SETUP, "Add an NFS share",
                            "Type the share's nfs:// address. Example: nfs://192.168.1.85/" STATION_USB_FOLDER,
                            "nfs://192.168.1.171/volume1/STORAGE/", share_added);
+        return;
+    }
+    /* from the phone: ✕ puts its page up, and once up ✕ is Finished setting up */
+    if (U.page == PG_PHONE && U.row == 0 && (pressed & BIT(BTN_CROSS)))
+    {
+        sfx_play(SFX_SELECT);
+        if (app.global.remote && remote_address()[0])
+            finish(false);
+        else
+            phone_on();
         return;
     }
     /* ✕ on a setting changes it (a switch turns); on a language or a theme, or on Continue, it goes on */
@@ -355,23 +379,29 @@ static void row_switch(int i, const char *name, bool value)
     draw_switch(x, y + 13, h, *t);
 }
 
+/* a row with a chevron on the right (the choice made, Continue) */
+static void row_chevron(int i, const char *name, bool chevron)
+{
+    const float y = line_y;
+    row(i, name, NULL);
+    if (chevron)
+        icon_draw(ICON_CHEVRON_RIGHT, card_x + card_w - 40 - 24 - 34, y + 14, 34, i == U.row ? TH_FOCUS : TH_TEXT_SOFT);
+}
+
 /* Continue (Finish on the last page): the last row, at the bottom of the card */
 static void continue_row(void)
 {
-    if (U.page == PG_LANGUAGE)
-        return; /* the first page: ✕ on a language is its Continue */
+    if (U.page == PG_LANGUAGE || U.page == PG_THEME)
+        return; /* ✕ on a language or a theme is the page's Continue */
     line_y = card_bottom - 100;
-    const int i = rows_of(U.page) - 1;
-    const float y = line_y;
-    row(i, continue_label(), NULL);
-    icon_draw(ICON_CHEVRON_RIGHT, card_x + card_w - 40 - 24 - 34, y + 14, 34, i == U.row ? TH_FOCUS : TH_TEXT_SOFT);
+    row_chevron(rows_of(U.page) - 1, continue_label(), true);
 }
 
-/* a list to choose one from (languages): a column of rows, the one chosen ticked */
+/* a list to choose one from (languages): a column of rows, a chevron on the one chosen */
 static void choices(int count, int chosen, const char *(*name)(int))
 {
     for (int i = 0; i < count; ++i)
-        row(i, name(i), i == chosen ? "\xe2\x9c\x93" : NULL);
+        row_chevron(i, name(i), i == chosen);
 }
 
 static const char *language_name(int i)
@@ -382,6 +412,22 @@ static const char *language_name(int i)
 static const char *theme_name(int i)
 {
     return tr(THEME_NAMES[i]);
+}
+
+/* the phone page's code to scan, and the address to type (or no network) */
+static void phone_code(void)
+{
+    const char *url = remote_address();
+    if (!url[0])
+    {
+        line(tr("No network connection"), TH_DANGER, 22);
+        return;
+    }
+    const float qs = 200, qx = card_x + card_w - 60 - qs, qy = line_y + 10;
+    settings_draw_url_qr(url, qx, qy, qs);
+    text_draw(card_x + 60, qy + 40, 26, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr("Scan with your phone"));
+    text_draw(card_x + 60, qy + 84, 26, FONT_REGULAR, TH_FOCUS, ALIGN_LEFT, url);
+    line_y = qy + qs + 16;
 }
 
 static void bios_rows(void)
@@ -429,9 +475,9 @@ void setup_screen(uint32_t pressed)
         const float dx = CENTER_X + (i - (PG_COUNT - 1) * 0.5f) * 30.0f;
         draw_rrect(dx - (i == U.page ? 10 : 5), card_y + 34, i == U.page ? 20 : 10, 10, 5, i <= U.page ? TH_FOCUS : TH_PILL);
     }
-    static const char *const TITLES[PG_COUNT] = {"Language", "Theme", "Your games", "BIOS", "Screen and sound",
+    static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "Screen and sound",
                                                   "Game menu", "Online"};
-    static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_DEVICE_TV,
+    static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_DEVICE_TV,
                                         ICON_DEVICE_GAMEPAD_2, ICON_WORLD};
     icon_draw(ICONS[U.page], card_x + 56, card_y + 78, 48, TH_FOCUS);
     text_draw(card_x + 124, card_y + 76, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr(TITLES[U.page]));
@@ -447,6 +493,22 @@ void setup_screen(uint32_t pressed)
         line_y += 8;
         choices(LANG_COUNT, app.global.language, language_name);
         break;
+    case PG_PHONE:
+        line(tr("Every setting is also on a page in your phone's or computer's browser, on the same network."), TH_TEXT_DIM, 24);
+        line(tr("The whole setup can be done from there."), TH_TEXT_DIM, 24);
+        line_y += 8;
+        {
+            const bool up = app.global.remote && remote_address()[0];
+            row_chevron(0, tr(up ? "Finished setting up" : "Set up from your phone"), true);
+            line_y += 10;
+            if (app.global.remote)
+                phone_code();
+            if (up)
+                line(tr("Choose Finished setting up when you are done there."), TH_TEXT_DIM, 22);
+            else if (!app.global.remote)
+                line(tr("Or set up here on the console: the next pages, one at a time."), TH_TEXT_DIM, 22);
+        }
+        break;
     case PG_THEME:
         line(tr("The look of the shelf and the menus: it changes behind this page as you choose."), TH_TEXT_DIM, 24);
         line_y += 8;
@@ -459,7 +521,7 @@ void setup_screen(uint32_t pressed)
                 card_x = x0 + (i >= (THEME_COUNT + 1) / 2 ? half : 0);
                 card_w = half + 80;
                 line_y = top + (i % ((THEME_COUNT + 1) / 2)) * 70;
-                row(i, theme_name(i), i == chosen ? "\xe2\x9c\x93" : NULL);
+                row_chevron(i, theme_name(i), i == chosen);
             }
             card_x = x0;
             card_w = w0;
@@ -573,19 +635,7 @@ void setup_screen(uint32_t pressed)
                              : "Setup is done: to the shelf. Everything here is also in Settings."),
              TH_TEXT_DIM, 22);
         if (app.global.remote)
-        {
-            const char *url = remote_address();
-            if (url[0])
-            {
-                /* the code to scan, and the address to type */
-                const float qs = 200, qx = card_x + card_w - 60 - qs, qy = line_y + 20;
-                settings_draw_url_qr(url, qx, qy, qs);
-                text_draw(card_x + 60, qy + 40, 26, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr("Scan with your phone"));
-                text_draw(card_x + 60, qy + 84, 26, FONT_REGULAR, TH_FOCUS, ALIGN_LEFT, url);
-            }
-            else
-                line(tr("No network connection"), TH_DANGER, 22);
-        }
+            phone_code();
         break;
     default: break;
     }
@@ -597,9 +647,10 @@ void setup_screen(uint32_t pressed)
     const char *labels[5];
     glyphs[n] = GLYPH_CROSS;
     labels[n++] = on_continue() ? (last ? "Finish" : "Next")
+                  : U.page == PG_PHONE            ? (app.global.remote && remote_address()[0] ? "Finish" : "Select")
                   : U.page == PG_GAMES || setting ? "Change"
                                                   : "Next";
-    if (setting || (U.page == PG_THEME && !on_continue()))
+    if (setting || U.page == PG_THEME)
     {
         glyphs[n] = GLYPH_LEFT;
         labels[n++] = setting ? "Change" : "Choose";
