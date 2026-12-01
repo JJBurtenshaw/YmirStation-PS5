@@ -1,95 +1,170 @@
-<p align="center"><img src="systems/stub/art/station-logo.png" width="200" alt="StubStation logo"></p>
+<p align="center"><img src="systems/saturn/art/ymirstation-logo.png" width="200" alt="YmirStation logo"></p>
 
-# StubStation-PS5
+# YmirStation-PS5
 
-> ## ⚠️ THIS IS NOT AN EMULATOR
->
-> StubStation plays **no games**: only its own test games, made to test your console, your TV and the interface.
-> To play Saturn, PC Engine, Mega Drive / Sega CD / 32X or Super Nintendo games, use YmirStation, TurboStation,
-> MegaStation or CycleStation.
+**Sega Saturn emulation for jailbroken PS5**, by JJBurtenshaw.
 
-**A test app for jailbroken PS5**, by JJBurtenshaw. It is the interface of YmirStation, TurboStation, MegaStation and
-CycleStation with a small built-in test core where their emulator would be. Everything around the emulator works as in
-those apps (the shelf, starting a game, the game menu, save states, saves, settings, NFS shares, scraped art), so it is
-the place to:
+YmirStation runs [Ymir](https://github.com/ymir-emu/Ymir), the Sega Saturn emulator by StrikerX3, inside the interface
+of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the Saturn. How Ymir runs on the
+PS5 follows [YmirPS5](https://github.com/Wamphyre/YmirPS5) by Wamphyre, and YmirStation reads YmirPS5's game, BIOS and
+settings folders, so an existing YmirPS5 setup shows up as it is.
 
-- **check your setup**: whether your TV's VRR follows a game's own frame rate, whether 120 Hz works, your controllers,
-  sound, an NFS share or a library of scraped art, before an emulator is involved;
-- **read about what all the apps share**, in [`docs/FEATURES.md`](docs/FEATURES.md).
+<p align="center">
+  <img src="systems/saturn/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Saturn cases in 3D, Virtua Fighter 2 in front">
+  <img src="systems/saturn/docs/screenshots/virtua-gun.jpg" width="49%" alt="A light-gun game with the Virtua Gun's crosshair">
+</p>
 
-A notice says so each time StubStation starts; Settings > About > Startup notice turns it off.
+## Accuracy first
 
-The interface is [SwanStationPS5](https://github.com/darkxex/SwanStationPS5)'s, by AngelXex.
+YmirStation is built to play Saturn games as the console does:
 
-## The test games
+- **The hardware, emulated**: [Ymir](https://github.com/ymir-emu/Ymir) runs the Saturn's two SH-2 CPUs (with their
+  cache, for the games that rely on it: Settings > System), its two video chips, its sound and its CD drive, from your
+  own BIOS.
+- **Each game at its own pace**: every frame is shown when the game's own clock says, at the Saturn's refresh rate, not
+  rounded to the TV's. On a TV with VRR the TV follows the game, so no frame is dropped or shown twice.
+- **The CD at its real speed** by default (2x; Settings > System offers faster), as games timed their loading and
+  streaming for.
+- **Fixes to Ymir's emulation**, found while testing games: `tools/ymir-mainline-fixes.patch` (the CD drive finding
+  the last sector of each track, where seeks and CD audio failed).
 
-They come in the release zip, in its `test-games` folder (and are in
-[`systems/stub/test-games/`](systems/stub/test-games/) here): copy the whole folder's files (the `.png` files too: they
-are some of the games' covers) to `/data/StubStation/games/`.
+## Highlights
 
-| Test game | What it shows | What to look for |
-|---|---|---|
-| **Frame Pacing** 50, 57.5, 59.94, 60, 60.0988 and 120 Hz | its rate, a bar sweeping at a steady speed, eight boxes lit one a frame | the bar moving without a stutter and every box lit in turn (none skipped, none twice). 57.5 Hz is smooth only with VRR; 120 Hz needs a 120 Hz mode |
-| **Test Pattern** (USA, Europe, Japan) | colour bars, every player's buttons, a square moved by the D-pad | each button lights its box; Cross plays a tone; each lands in its region's tab on the shelf |
-| **Button Check** | the same, for the controllers | every button of every pad, with Settings > Controls > Multitap for four players |
-| **Case tests**: Jewel, Tall, DVD, Snap, 32X Snap, Cardboard Box (USA, Japan) | one of each kind of case on the shelf, and what comes out of it as the game starts | the case's shape and art; a disc spinning out of a jewel case, a cartridge out of a snap case or a box |
+- **A shelf of Saturn cases** in 3D: tall North American cases and square Japanese and European ones, or every game in one
+  size. Covers, title screens and gameplay pictures download by themselves.
+- **Saturn controllers**: the Control Pad, the 3D Control Pad (the left stick, and the triggers as its analog L and R),
+  the Virtua Gun (aim by pointing the DualSense, with a crosshair) and the Arcade Racer. **Automatic** picks the one
+  the game's disc says it works with: the Virtua Gun for light-gun games, the 3D Control Pad for games that take it.
+- **Cartridges**: RAM cartridges (1 and 4 MB, and the 6 MB development cartridge the Heart of Darkness prototype
+  needs), the backup memory cartridge, and the ROM cartridges of The King of Fighters '95 and Ultraman, chosen by game
+  from Ymir's game database.
+- **Multi-disc games** as one game (an `.m3u` playlist, or a game's discs in its folder), with discs changed from the
+  game menu.
+- **Saves**: each game has its own Saturn backup memory (or one shared memory, as on a real Saturn). The Saves screen
+  lists them, exports and imports `.bup` files, and copies, moves or deletes saves, several at a time.
+- **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
+- **Games on an NFS server**, on USB drives and extended storage, as well as on the console.
+- In English, French, Portuguese, Spanish and Japanese.
 
-Every test game also tests the rest of the app: Circle adds one to a counter kept in the game's save RAM (the Saves
-screen lists it), and the game menu's save states keep the square where it was.
+## Also in the app
 
-### Frame pacing
+- **Built for NFS shares**: games play straight from a NAS or PC on your network; a disc is read ahead into the
+  console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
+- **Your scraped art**: covers, screenshots, title screens and disc scans already scraped with Skraper, Skyscraper,
+  ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art
+  beside games).
+- **Eight themes**: the Saturn's own four (Saturn, Saturn Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight and
+  Terminal, each with its own colours, fonts and shelf.
 
-Each game's frames are shown when its own clock says, the TV following with VRR: the Frame Pacing games show whether
-it does. How it works: [`docs/FEATURES.md`](docs/FEATURES.md).
-
-## What the apps share
-
-The features every app has (NFS shares, zipped games and BIOS packs, scraped art from RetroPie, ES-DE or RetroArch) are
-described in [`docs/FEATURES.md`](docs/FEATURES.md), the page each app's README links to.
+More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## What you need
 
 - **A jailbroken PS5** with [etaHEN](https://github.com/etaHEN/etaHEN) and kstuff loaded.
-- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts StubStation on the
-  home screen from `/data/homebrew/PPSA98644/`.
+- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts YmirStation on the
+  home screen from `/data/homebrew/PPSA98642/`.
 - **An FTP client**, such as etaHEN's FTP server on port 2121 with FileZilla.
+- **Your own Saturn BIOS**, dumped from your own console (512 KB). YmirStation can't start games without one.
+- **Your own games**, dumped from discs you own. **CHD is recommended** (`.chd`); `.cue`/`.bin`, `.iso` and `.m3u`
+  playlists work too.
 
-No BIOS and no games: the test core needs neither.
+> **No BIOS, games or other copyrighted data are included with YmirStation, and none will be provided.**
+
+## BIOS files
+
+Put them in `/data/YmirStation/bios/` under any names: YmirStation knows each one by its CRC-32 (the checksums MAME
+lists), shows what it is in Settings > System > BIOS, and gives Japanese games a Japanese BIOS and the others an overseas one.
+With several, Settings > System > Saturn BIOS (Japan / other regions) chooses; Automatic takes the newest. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
+
+| | File | Size | Known dumps (CRC-32) |
+|---|---|---|---|
+| **Required** (one at least) | Saturn BIOS, Japan | 512 KB | v1.01 `224B752C`, v1.003 `B3C63C25`, v1.00 `2ABA43C2` |
+| | Saturn BIOS, overseas (North America, Europe, Asia) | 512 KB | v1.01a `4AFCF0FA`, v1.00a `F90F0089` |
+| Optional | V-Saturn, Hi-Saturn BIOS (used after a Saturn's) | 512 KB | V-Saturn `E4D61811`, Hi-Saturn v1.02 `3408DBF4`, v1.01 `721E1B60` |
+| Optional | ROM cartridge of The King of Fighters '95 | 2 MB | `mpr-18811-mx.ic1`, `90412E10` |
+| Optional | ROM cartridge of Ultraman: Hikari no Kyojin Densetsu | 2 MB | `mpr-19367-mx.ic1`, `B9644B52` |
+
+One BIOS is enough to start games; a Japanese one and an overseas one give each game the BIOS of the console it was
+made for. A file that isn't a known dump is still used (after the known ones), and Settings > System says "not a known
+dump".
 
 ## Getting started
 
-1. **Download** `StubStation-PS5-v<version>.zip` from the [latest release](../../releases/latest) and extract it: it
-   holds the `PPSA98644` folder and the `test-games` folder.
-2. **Install the app**: copy the `PPSA98644` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
-   (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories).
-3. **Restart ShadowMountPlus** (or the console), and start StubStation once: it creates `/data/StubStation/`.
-4. **Copy the test games** (the zip's `test-games` folder's files) to `/data/StubStation/games/`, and restart StubStation, or Settings > Library >
-   Rescan library.
+1. **Download** `YmirStation-PS5-v<version>.zip` (for example `YmirStation-PS5-v1.0.0.zip`) from the
+   [latest release](../../releases/latest) and extract it: it holds the `PPSA98642` folder.
+2. **Install the app**: copy the `PPSA98642` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
+   (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
+   says *"Can't start the game or app"* (CE-107750-0).
+3. **Restart ShadowMountPlus** (or the console). YmirStation appears on the home screen.
+4. **Start YmirStation once.** It creates its folders in `/data/YmirStation/`.
+5. **Add your BIOS** to `/data/YmirStation/bios/`, directly in the folder. Any name works: `saturn_bios.bin`,
+   `sega_101.bin` and `mpr-17933.bin` are looked for first, then any file of exactly 512 KB.
+6. **Add your games** to `/data/YmirStation/games/`, all together or in folders of your own: every `.chd`, `.cue` and
+   `.m3u` is a game, and the discs of a game on several, named `(Disc 1)`, `(Disc 2)`..., are put together as one:
+   ```text
+   /data/YmirStation/games/NiGHTS into Dreams (USA).chd
+   /data/YmirStation/games/Panzer Dragoon Saga (USA) (Disc 1).chd ... (Disc 4).chd    one game, four discs
+   /data/YmirStation/games/Sega Rally Championship (USA).cue                          and its .bin tracks
+   ```
+7. **Restart YmirStation.** Covers download, then the shelf opens with your games.
 
 ### Folders
 
 ```text
-/data/homebrew/PPSA98644/     the app
-/data/StubStation/
-├── games/                    the test games: .stub files, and covers
-├── saves/                    each game's save RAM: <game file's name>.sav
+/data/homebrew/PPSA98642/     the app
+/data/YmirStation/
+├── games/                    your games, all together or in folders of your own
+├── bios/                     your Saturn BIOS, and the ROM cartridge dumps of The King of Fighters '95 and Ultraman
+│                             (2 MB each, any name; mpr-18811-mx.ic1 and mpr-19367-mx.ic1 in MAME's sets)
+├── saves/                    the Saturn's backup memory: backup/<product number>.bup per game, ymir_internal.bup shared
+├── saves-export/             saves exported from the Saves screen (.bup)
+├── import/                   .bup saves to import
 ├── states/                   save states
-├── covers/                   your own cover images
-├── logs/                     the session log
-└── StubStation.ini           settings
+├── covers/                   your own cover images, and the downloaded ones
+├── logs/                     the session log (send it with bug reports)
+└── YmirStation.ini           settings
 ```
 
-## Controls (the test core)
+Also read: `/data/YmirPS5/games/` and `/data/YmirPS5/bios/` (YmirPS5's), and on USB drives and extended storage
+(`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `YmirStation/games/` or `YmirPS5/games/` folder.
 
-| DualSense | Test core |
+## Controls
+
+| DualSense | Saturn |
 |---|---|
-| D-pad | moves the square |
-| Cross | a tone, higher with the square higher |
-| Circle | adds one to the save counter (in the save RAM) |
-| every button | lights its box, for each player |
+| Cross, Circle, R1 | A, B, C |
+| Square, Triangle, L1 | X, Y, Z |
+| L2, R2 | L, R (on the 3D Control Pad: analog) |
+| Options | Start |
+| D-pad (and the left stick on the Control Pad) | D-pad |
+| Left stick | the 3D Control Pad's stick, the Arcade Racer's wheel |
+
+**Virtua Gun:** point the DualSense at the screen to aim (motion sensor), R2 fires, L2 reloads, R3 re-centres the aim,
+Options is Start.
 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
-reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu.
+reset it. The game menu (save states, discs, settings) opens with the buttons chosen in Settings > Controls > Game menu:
+touchpad + R3, L3 + R3 or Options + touchpad.
+
+## Settings worth knowing
+
+- **Settings > System > Emulation**: region (Auto follows the disc; Europe runs at 50 Hz), CD read speed (2x is the
+  real one), cartridge, backup memory (per game or shared), SH-2 cache emulation (for the few games that need it).
+- **Settings > Graphics**: the Saturn's video options, deinterlacing and transparent meshes.
+- **Settings > Controls**: each player's controller (Automatic by default), the Virtua Gun's crosshair (its style, colour and size), adaptive triggers
+  (on: the Virtua Gun's trigger clicks; off: the triggers move freely).
+- **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
+
+## Known limitations
+
+- No real discs: USB disc drives aren't supported. CHD images are the way to play.
+- No RetroAchievements, cheats, rewind or run-ahead yet.
+- Save states belong to the Ymir version that made them: states from YmirPS5, or from another YmirStation version, may
+  not load. Saturn saves (the backup memory) always carry over.
+- The game information shows a game's serial, region, play time and discs; Saturn game lists don't have its genre,
+  release date or players.
+- Some games need a particular setting (SH-2 cache emulation, a RAM cartridge): Ymir's game database sets these for the
+  games it knows.
 
 ## Building from source
 
@@ -97,28 +172,35 @@ On Linux or WSL (Ubuntu 24.04):
 
 ```bash
 sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake
-git clone <this repository> StubStation && cd StubStation
+# Ymir, at the commit this release was tested on
+git clone --recursive https://github.com/ymir-emu/Ymir.git ~/Ymir
+git -C ~/Ymir checkout 54e7e6ab && git -C ~/Ymir submodule update --init --recursive
+# YmirStation
+git clone <this repository> YmirStation && cd YmirStation
 git submodule update --init --recursive third_party/rcheevos
 git submodule update --init third_party/swanstation      # its libretro headers
-SYSTEM=stub make                                         # -> dist/PPSA98644/, its zip, and StubStation-PS5-v<version>.zip
+python3 tools/make-art-index.py --saturn                 # optional: the cover lists
+YMIR_SOURCE=~/Ymir SYSTEM=saturn make                    # -> dist/PPSA98642/, its zip, and YmirStation-PS5-v<version>.zip
 ```
 
-No emulator is downloaded: the test core is part of the app. `tools/make-stub-test-games.py` makes the test games.
-
-The same repository is the source of every Station app: YmirStation, TurboStation, MegaStation and CycleStation each
-have their folder in `systems/` (`saturn`, `pce`, `md`, `snes`). `tools/station/build.sh` builds all five (or the ones
-named), `tools/station/upload.sh` sends them to the PS5 and `tools/station/release.sh` publishes them on GitHub.
+`tools/build-ymir.sh` builds Ymir's core from a copy of the checkout with `tools/ymir-mainline-ps5.patch` (what the PS5
+needs: no iconv, its own thread names), `tools/ymir-mainline-fixes.patch` (fixes to the emulation) and the commits in
+`tools/ymir-mainline-reverts.txt` undone. The libretro adapter is `cores/ymir/ymir_libretro.cpp`; `cores/ymir/test` is a
+PC test of it.
 
 ## Credits
 
-- **StubStation-PS5**: JJBurtenshaw.
+- **YmirStation-PS5**: JJBurtenshaw.
+- **[Ymir](https://github.com/ymir-emu/Ymir)**, the Sega Saturn emulator: StrikerX3 and contributors.
+- **[YmirPS5](https://github.com/Wamphyre/YmirPS5)**, the PS5 port of Ymir that showed how to run it there: Wamphyre.
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
-- Everything else, with its licence: [`systems/stub/THIRD-PARTY.txt`](systems/stub/THIRD-PARTY.txt).
+- Everything else, with its licence: [`systems/saturn/THIRD-PARTY.txt`](systems/saturn/THIRD-PARTY.txt).
 
-**Made with AI.** StubStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on a
-PS5 by JJBurtenshaw.
+**Made with AI.** YmirStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on
+a PS5 by JJBurtenshaw. The logo was made with Recraft and the home screen background with ChatGPT.
 
 ## Legal
 
-StubStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as is
-SwanStationPS5. It is not affiliated with Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment.
+YmirStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are Ymir and
+SwanStationPS5. It is not affiliated with Sega or Sony. Sega Saturn is a trademark of Sega; PlayStation and PS5 are
+trademarks of Sony Interactive Entertainment.
