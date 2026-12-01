@@ -1,6 +1,6 @@
 <!-- StubStation's README: the README.md of the StubStation repository (release-station.sh copies it there; its paths
      are from the repository's root). tools/new-station.py starts a new system's README from it. -->
-<p align="center"><img src="systems/stub/art/station-logo.png" width="200" alt="StubStation logo"></p>
+<p align="center"><img src="systems/stub/art/station-logo.png" width="240" alt="StubStation logo"></p>
 
 # StubStation-PS5
 

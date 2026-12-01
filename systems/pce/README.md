@@ -2,12 +2,11 @@
 
 # TurboStation-PS5
 
-**PC Engine / TurboGrafx-16 emulation for jailbroken PS5**, by JJBurtenshaw: HuCards, the CD-ROM² (Super CD-ROM² and
-Arcade CD-ROM² too) and the SuperGrafx.
+**PC Engine / TurboGrafx-16 emulation for jailbroken PS5**, by JJBurtenshaw.
 
-TurboStation runs [Geargrafx](https://github.com/drhelius/Geargrafx), the PC Engine emulator by Ignacio Sanchez,
-inside the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the PC
-Engine.
+TurboStation runs [Geargrafx](https://github.com/drhelius/Geargrafx), the PC Engine emulator by Ignacio Sanchez, inside
+the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the PC Engine:
+HuCards, the CD-ROM² (Super CD-ROM² and Arcade CD-ROM² too) and the SuperGrafx.
 
 <p align="center">
   <img src="systems/pce/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Bonk's Adventure in front, in the TurboGrafx theme">
@@ -47,9 +46,9 @@ TurboStation is built to play games as the consoles do:
 
 - **Built for NFS shares**: games play straight from a NAS or PC on your network; a disc is read ahead into the
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
-- **Your scraped art**: covers, screenshots, title screens and disc and cartridge scans already scraped with Skraper, Skyscraper,
-  ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art
-  beside games).
+- **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc and HuCard scans already
+  scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded
+  (Settings > Library > Use scraped art beside games).
 - **Zipped HuCards and System Card packs**: a zipped HuCard plays as it is, and a zip in the BIOS folder counts as
   the files in it.
 - **Eight themes**: TurboStation's own four (TurboGrafx, from the TurboGrafx-16 and TurboGrafx-CD boxes; PC Engine,
@@ -73,8 +72,9 @@ More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## BIOS files
 
-Put them in `/data/TurboStation/bios/` under any names: TurboStation knows each card by its CRC-32 (Geargrafx's
-list) and puts in the one each CD game needs. HuCards need none. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
+Put them in `/data/TurboStation/bios/` under any names: TurboStation knows each card by its CRC-32 (Geargrafx's list)
+and puts in the one each CD game needs. HuCards need none. A `.zip` there counts as the files in it: a BIOS pack can go
+in as it is, zipped.
 
 | | Card | Size | Known dumps (CRC-32) |
 |---|---|---|---|
@@ -167,31 +167,26 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 On Linux or WSL (Ubuntu 24.04):
 
 ```bash
-sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake
-# Geargrafx, at the release this one was tested on
-git clone https://github.com/drhelius/Geargrafx.git ~/Geargrafx && git -C ~/Geargrafx checkout 1.8.9
-# TurboStation
+sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake gh
+gh auth login                                            # the build downloads the PS5's Vulkan driver with gh
 git clone <this repository> TurboStation && cd TurboStation
-git submodule update --init --recursive third_party/rcheevos
-git submodule update --init third_party/swanstation      # its libretro headers
-python3 tools/make-art-index.py --pce                    # optional: the cover lists
-GEARGRAFX_SOURCE=~/Geargrafx SYSTEM=pce make             # -> dist/PPSA98643/, its zip, and TurboStation-PS5-v<version>.zip
+tools/station/build.sh pce                               # -> dist/PPSA98643/ and TurboStation-PS5-v<version>.zip
 ```
 
-`tools/build-geargrafx.sh` builds Geargrafx's own libretro core, unchanged, as one static archive whose symbols stay out
-of the interface's way; `tools/test-geargrafx.sh` tests it on a PC. Its own parts:
-`src/profiles/pce.h` (its name, title ID, folders and version), `src/ui/settings_pce.inc`
-(its settings), `src/ui/pce_saves.inc` (its Saves screen), `src/core/host.c` (Geargrafx's options, controllers and
-System Cards) and `systems/pce/` (its home screen art, case art, fonts and this README). `tools/make-turbostation-art.py`
-makes the icon, the home screen background and the no-cover picture from `systems/pce/art/`,
-`tools/make-turbostation-fonts.py` the themes' fonts.
+`tools/station/build.sh` clones Geargrafx beside the repository (`~/Geargrafx`) at the release this one was tested on,
+and fetches everything else the build needs. `tools/build-geargrafx.sh` builds Geargrafx's own libretro core,
+unchanged, as one static archive whose symbols stay out of the interface's way; `tools/test-geargrafx.sh` tests it on a
+PC. `tools/make-turbostation-art.py` makes the icon, the home screen background and the no-cover picture from
+`systems/pce/art/`, `tools/make-turbostation-fonts.py` the themes' fonts.
 
 ## Credits
 
 - **TurboStation-PS5**: JJBurtenshaw.
 - **[Geargrafx](https://github.com/drhelius/Geargrafx)**, the PC Engine / TurboGrafx-16 emulator: Ignacio Sanchez
-  (drhelius) and contributors.
+  (drhelius) and its contributors.
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
+- Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
+  bezels from [The Bezel Project](https://github.com/thebezelproject).
 - Everything else, with its licence: [`systems/pce/THIRD-PARTY.txt`](systems/pce/THIRD-PARTY.txt).
 
 **Made with AI.** TurboStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on
@@ -199,7 +194,7 @@ a PS5 by JJBurtenshaw. The logo and the home screen background were made with AI
 
 ## Legal
 
-TurboStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are
-Geargrafx and SwanStationPS5. It is not affiliated with NEC, Hudson Soft, Konami or Sony. PC Engine, TurboGrafx,
-SuperGrafx and CD-ROM² are trademarks of their owners; PlayStation and PS5 are trademarks of Sony Interactive
-Entertainment.
+TurboStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are Geargrafx
+and SwanStationPS5. No BIOS or game is included: use dumps of your own. It is not affiliated with NEC, Hudson Soft,
+Konami or Sony. PC Engine, TurboGrafx, SuperGrafx and CD-ROM² are trademarks of their owners; PlayStation and PS5 are
+trademarks of Sony Interactive Entertainment.

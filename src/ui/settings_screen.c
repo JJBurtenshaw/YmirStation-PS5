@@ -224,7 +224,7 @@ static const Row DISPLAY[] = {
     {NULL, "Smooth final scaling", "Softens the last step up to your TV's resolution.", K_TOGGLE,
      APPLY_NOW, SP_NONE, false, BOOL_FIELD(smooth), OFF_ON, 2, 0},
     {NULL, "Video output",
-     "The refresh rate the picture is sent to your TV at. Automatic: 120 Hz when the TV (and the console's settings) offer it, else 60 Hz; a notice says so when that changes. 60 Hz or 120 Hz: that one (120 Hz falls back to 60 Hz without it). It takes effect the next time the app starts.",
+     "The refresh rate the picture is sent to your TV at. Automatic: 120 Hz when the TV (and the console's settings) offer it, else 60 Hz (this row then shows which). 60 Hz or 120 Hz: that one (120 Hz falls back to 60 Hz without it). It takes effect the next time the app starts.",
      K_CHOICE, APPLY_NEXT_LAUNCH, SP_NONE, true, INT_FIELD(video_out), VIDEO_OUTS, 3, 0, VIDEO_OUT_VALUES},
     {NULL, "Video sync", "On: the game is synchronised to the screen: one frame per refresh, so motion is smoother, and the sound is sped up or slowed down by a hair (under 0.5 %), which may bring a barely noticeable change in pitch. Off: it is synchronised to the sound: the audio is exact, but now and then a frame is repeated or skipped. It only works when the screen's rate and the game's are nearly equal (60 Hz screen and an NTSC game); otherwise the sound sync is used.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(frame_pacing), OFF_ON, 2, 0},

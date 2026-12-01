@@ -1,4 +1,4 @@
-<p align="center"><img src="systems/saturn/art/ymirstation-logo.png" width="200" alt="YmirStation logo"></p>
+<p align="center"><img src="systems/saturn/art/ymirstation-logo.png" width="240" alt="YmirStation logo"></p>
 
 # YmirStation-PS5
 
@@ -50,9 +50,9 @@ YmirStation is built to play Saturn games as the console does:
 
 - **Built for NFS shares**: games play straight from a NAS or PC on your network; a disc is read ahead into the
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
-- **Your scraped art**: covers, screenshots, title screens and disc scans already scraped with Skraper, Skyscraper,
-  ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art
-  beside games).
+- **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc scans already scraped with
+  Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library >
+  Use scraped art beside games).
 - **Eight themes**: the Saturn's own four (Saturn, Saturn Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight and
   Terminal, each with its own colours, fonts and shelf.
 
@@ -73,8 +73,9 @@ More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 ## BIOS files
 
 Put them in `/data/YmirStation/bios/` under any names: YmirStation knows each one by its CRC-32 (the checksums MAME
-lists), shows what it is in Settings > System > BIOS, and gives Japanese games a Japanese BIOS and the others an overseas one.
-With several, Settings > System > Saturn BIOS (Japan / other regions) chooses; Automatic takes the newest. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
+lists), shows what it is in Settings > System > BIOS, and gives Japanese games a Japanese BIOS and the others an
+overseas one. With several, Settings > System > Saturn BIOS (Japan / other regions) chooses; Automatic takes the newest.
+A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
 
 | | File | Size | Known dumps (CRC-32) |
 |---|---|---|---|
@@ -151,8 +152,8 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 - **Settings > System > Emulation**: region (Auto follows the disc; Europe runs at 50 Hz), CD read speed (2x is the
   real one), cartridge, backup memory (per game or shared), SH-2 cache emulation (for the few games that need it).
 - **Settings > Graphics**: the Saturn's video options, deinterlacing and transparent meshes.
-- **Settings > Controls**: each player's controller (Automatic by default), the Virtua Gun's crosshair (its style, colour and size), adaptive triggers
-  (on: the Virtua Gun's trigger clicks; off: the triggers move freely).
+- **Settings > Controls**: each player's controller (Automatic by default), the Virtua Gun's crosshair (its style,
+  colour and size), adaptive triggers (on: the Virtua Gun's trigger clicks; off: the triggers move freely).
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
 
 ## Known limitations
@@ -171,36 +172,34 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 On Linux or WSL (Ubuntu 24.04):
 
 ```bash
-sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake
-# Ymir, at the commit this release was tested on
-git clone --recursive https://github.com/ymir-emu/Ymir.git ~/Ymir
-git -C ~/Ymir checkout 54e7e6ab && git -C ~/Ymir submodule update --init --recursive
-# YmirStation
+sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake gh
+gh auth login                                            # the build downloads the PS5's Vulkan driver with gh
 git clone <this repository> YmirStation && cd YmirStation
-git submodule update --init --recursive third_party/rcheevos
-git submodule update --init third_party/swanstation      # its libretro headers
-python3 tools/make-art-index.py --saturn                 # optional: the cover lists
-YMIR_SOURCE=~/Ymir SYSTEM=saturn make                    # -> dist/PPSA98642/, its zip, and YmirStation-PS5-v<version>.zip
+tools/station/build.sh saturn                            # -> dist/PPSA98642/ and YmirStation-PS5-v<version>.zip
 ```
 
-`tools/build-ymir.sh` builds Ymir's core from a copy of the checkout with `tools/ymir-mainline-ps5.patch` (what the PS5
-needs: no iconv, its own thread names), `tools/ymir-mainline-fixes.patch` (fixes to the emulation) and the commits in
-`tools/ymir-mainline-reverts.txt` undone. The libretro adapter is `cores/ymir/ymir_libretro.cpp`; `cores/ymir/test` is a
-PC test of it.
+`tools/station/build.sh` clones Ymir beside the repository (`~/Ymir`) at the commit this release was tested on, and
+fetches everything else the build needs. `tools/build-ymir.sh` builds Ymir's core from a copy of the checkout with
+`tools/ymir-mainline-ps5.patch` (what the PS5 needs: no iconv, its own thread names), `tools/ymir-mainline-fixes.patch`
+(fixes to the emulation) and the commits in `tools/ymir-mainline-reverts.txt` undone. The libretro adapter is
+`cores/ymir/ymir_libretro.cpp`; `cores/ymir/test` is a PC test of it.
 
 ## Credits
 
 - **YmirStation-PS5**: JJBurtenshaw.
-- **[Ymir](https://github.com/ymir-emu/Ymir)**, the Sega Saturn emulator: StrikerX3 and contributors.
+- **[Ymir](https://github.com/ymir-emu/Ymir)**, the Sega Saturn emulator: StrikerX3 and its contributors.
 - **[YmirPS5](https://github.com/Wamphyre/YmirPS5)**, the PS5 port of Ymir that showed how to run it there: Wamphyre.
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
+- Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
+  bezels from [The Bezel Project](https://github.com/thebezelproject).
 - Everything else, with its licence: [`systems/saturn/THIRD-PARTY.txt`](systems/saturn/THIRD-PARTY.txt).
 
 **Made with AI.** YmirStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on
-a PS5 by JJBurtenshaw. The logo was made with Recraft and the home screen background with ChatGPT.
+a PS5 by JJBurtenshaw. The logo and the home screen background were made with AI image generation (Recraft and
+ChatGPT).
 
 ## Legal
 
 YmirStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are Ymir and
-SwanStationPS5. It is not affiliated with Sega or Sony. Sega Saturn is a trademark of Sega; PlayStation and PS5 are
-trademarks of Sony Interactive Entertainment.
+SwanStationPS5. No BIOS or game is included: use dumps of your own. It is not affiliated with Sega or Sony. Sega Saturn
+is a trademark of Sega; PlayStation and PS5 are trademarks of Sony Interactive Entertainment.

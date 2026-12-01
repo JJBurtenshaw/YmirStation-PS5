@@ -2,11 +2,11 @@
 
 # MegaStation-PS5
 
-**A Mega Drive / Genesis, Sega CD / Mega-CD and 32X emulator for jailbroken PS5**, by JJBurtenshaw:
-[BlastEm](https://www.retrodev.com/blastem/), Michael Pavone's accurate Mega Drive emulator, with a shelf of 3D game
-cases, covers and bezels fetched for you, save states, and games from the PS5's drives, USB or NFS shares.
+**Mega Drive / Genesis, Sega CD / Mega-CD and 32X emulation for jailbroken PS5**, by JJBurtenshaw.
 
-The interface is [SwanStationPS5](https://github.com/darkxex/SwanStationPS5)'s, by AngelXex.
+MegaStation runs [BlastEm](https://www.retrodev.com/blastem/), the accurate Mega Drive emulator by Michael Pavone,
+inside the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for Sega's
+16-bit consoles.
 
 ## Accuracy first
 
@@ -19,36 +19,40 @@ MegaStation is built to play games as the consoles do:
 - **Each game at its own pace**: every frame is shown when the game's own clock says (59.92 frames a second for an
   NTSC game, 49.70 for a PAL one), not rounded to the TV's refresh. On a TV with VRR the TV follows the game, so no
   frame is dropped or shown twice.
-- **MegaStation's own fixes to BlastEm**, each found on a game that went wrong (`cores/blastem/patches`):
+- **Fixes to BlastEm's emulation**, each found on a game that went wrong (`cores/blastem/patches`):
   - the Sega CD's data transfers keep a word the BIOS acknowledges mid-transfer (*Tomcat Alley* didn't boot without it);
   - the main CPU reading word RAM brings the Sega CD's CPU up to date first, as the BIOS's boot hand-off expects;
   - the 68000's run loop keeps to its cycle budget, and a byte written to memory isn't written twice;
+  - the 32X's SH-2 moves 16 bytes at a time when a game asks it to (32X CD video played at half its height without it);
   - CD audio from CHD images starts where the disc's does (their pregaps read as `chdman` stores them).
 
-## What it plays
+## Highlights
 
-- **Mega Drive / Genesis cartridges**: `.md`, `.bin`, `.gen`, `.smd`. Each comes in a black snap case, as the games
-  did, and a cartridge comes out of it when the game starts.
-- **32X cartridges**: `.32x` (or `.bin`). The same snap case, with a 32X cartridge. They need the 32X's BIOS (below).
-- **Sega CD / Mega-CD discs**: `.chd`, `.cue` with its tracks, or `.iso`, in a jewel case (a tall one for a tall cover).
-  They need the Sega CD's BIOS. Sega CD 32X discs need both. Multi-disc games are one game, discs changed from the game
-  menu.
-- **Zipped cartridges**: a `.zip` holding one of the cartridge files above plays as it is. (CD games in zips aren't
-  supported: use CHD.)
-
-A `.bin` can be a cartridge or a disc: the shelf goes by its size (a disc's image is far larger than any cartridge),
-and a game with "32X" in its name or folder is a 32X one; the game is read when it starts. The shelf's tabs sort them:
-USA, Europe, Japan, Cart, Disc, 32X, 32X Disc and Multi-disc.
+- **A shelf of cases** in 3D: each Mega Drive and 32X game in a black snap case, a cartridge coming out of it as the
+  game starts; each Sega CD game in a jewel case (a tall one for a tall cover), its disc spinning out. Covers, title
+  screens and gameplay pictures download by themselves.
+- **Every Sega 16-bit format**: Mega Drive / Genesis cartridges, 32X cartridges, Sega CD / Mega-CD discs and Sega CD
+  32X discs. The shelf's tabs sort them: USA, Europe, Japan, Cart, Disc, 32X, 32X Disc and Multi-disc.
+- **Controllers**: the six-button pad, and Sega's Menacer and Konami's Justifier light guns, aimed by pointing the
+  DualSense, with a crosshair. Each gun goes to the games made for it by itself.
+- **Multi-disc games** as one game, with discs changed from the game menu.
+- **Saves**: each cartridge's battery save, and the Sega CD's backup RAM for each region. The Saves screen lists them,
+  exports and imports them, and deletes them.
+- **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
+- **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
+- In English, French, Portuguese, Spanish and Japanese.
 
 ## Also in the app
 
 - **Built for NFS shares**: games play straight from a NAS or PC on your network; a disc is read ahead into the
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
-- **Your scraped art**: covers, screenshots, title screens and disc and cartridge scans already scraped with Skraper, Skyscraper,
-  ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art
-  beside games).
-- **Zipped cartridges and BIOS packs**: a zipped game plays as it is, and a zip in the BIOS folder counts as the files
-  in it.
+- **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc and cartridge scans already
+  scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded
+  (Settings > Library > Use scraped art beside games).
+- **Zipped cartridges and BIOS packs**: a zipped cartridge plays as it is, and a zip in the BIOS folder counts as the
+  files in it.
+- **Eight themes**: MegaStation's own four (Genesis, from the Genesis boxes; Mega Drive, from the European boxes; Sega
+  CD and 32X) and Arcade, Bubblegum, Midnight and Terminal, each with its own colours, fonts and shelf.
 
 More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 
@@ -58,16 +62,20 @@ More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 - **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts MegaStation on the
   home screen from `/data/homebrew/PPSA98645/`.
 - **An FTP client**, such as etaHEN's FTP server on port 2121 with FileZilla.
-- **For Sega CD games, a dump of your own Sega CD / Mega-CD BIOS**: one for each region whose games you play (USA,
-  Europe, Japan). **For 32X games, the 32X's**: its Master and Slave SH-2 BIOS (2 KB and 1 KB), and its 68000 one
-  (256 bytes) if you have it. Any file names: MegaStation knows each BIOS by its contents.
+- **Your own games**, dumped from cartridges and discs you own: cartridges as `.md`, `.bin`, `.gen`, `.smd` or `.32x`,
+  zipped or not; discs as `.chd` (recommended), `.cue`/`.bin` or `.iso`, and `.m3u` playlists. (CD games in zips
+  aren't supported: use CHD.)
+- **For Sega CD games, your own Sega CD / Mega-CD BIOS**, one for each region whose games you play. **For 32X games,
+  the 32X's BIOS.** Mega Drive cartridges need none.
+
+> **No BIOS, games or other copyrighted data are included with MegaStation, and none will be provided.**
 
 ## BIOS files
 
-Put them in `/data/MegaStation/bios/` under any names: MegaStation knows each one by its CRC-32 (the checksums MAME lists),
-puts it in for the right region, and shows what it is in Settings > System > BIOS. With several for a region, Left / Right
-there chooses; Automatic takes a Sega CD / Mega-CD's before another machine's, the newest first. Mega Drive cartridges
-need no BIOS. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
+Put them in `/data/MegaStation/bios/` under any names: MegaStation knows each one by its CRC-32 (the checksums MAME
+lists), puts it in for the right region, and shows what it is in Settings > System > BIOS. With several for a region,
+Left / Right there chooses; Automatic takes a Sega CD / Mega-CD's before another machine's, the newest first. Mega
+Drive cartridges need no BIOS. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
 
 | | For | Size | Known dumps (CRC-32) |
 |---|---|---|---|
@@ -86,81 +94,110 @@ is still used, after the known ones, by the region its header gives.
 
 ## Getting started
 
-1. **Install the app**: copy the `PPSA98645` folder from the release zip to `/data/homebrew/` over FTP, then set its
-   permissions to `777` (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories).
-2. **Restart ShadowMountPlus** (or the console), and start MegaStation once: it creates `/data/MegaStation/`.
-3. **Copy your games** to `/data/MegaStation/games/`, and for Sega CD and 32X games your BIOS to `/data/MegaStation/bios/`.
-4. **Start MegaStation** again: the shelf fills, covers arriving as they download.
+1. **Download** `MegaStation-PS5-v<version>.zip` (for example `MegaStation-PS5-v1.0.0.zip`) from the
+   [latest release](../../releases/latest) and extract it: it holds the `PPSA98645` folder.
+2. **Install the app**: copy the `PPSA98645` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
+   (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
+   says *"Can't start the game or app"* (CE-107750-0).
+3. **Restart ShadowMountPlus** (or the console). MegaStation appears on the home screen.
+4. **Start MegaStation once.** It creates its folders in `/data/MegaStation/`.
+5. **Add your BIOS** (for Sega CD and 32X games) to `/data/MegaStation/bios/`, directly in the folder, under any name:
+   they are recognised by their contents.
+6. **Add your games** to `/data/MegaStation/games/`, all together or in folders of your own (cartridges in one, discs
+   in another). A `.bin` can be a cartridge or a disc: the shelf goes by its size, and a game with "32X" in its name or
+   folder is a 32X one:
+   ```text
+   /data/MegaStation/games/Sonic the Hedgehog 2 (World).md
+   /data/MegaStation/games/Knuckles' Chaotix (Japan, USA).32x
+   /data/MegaStation/games/Snatcher (USA).chd
+   ```
+7. **Restart MegaStation.** Covers download, then the shelf opens with your games.
 
 ### Folders
 
 ```text
 /data/homebrew/PPSA98645/     the app
 /data/MegaStation/
-├── games/                    the games: cartridges (.md, .bin, .gen, .32x) and Sega CD discs (.chd, .cue)
+├── games/                    your games, all together or in folders of your own
 ├── bios/                     your Sega CD and 32X BIOS dumps (any names)
 ├── saves/                    cartridge saves (<game>.sav) and the Sega CD's backup RAM (scd_U.brm, scd_E.brm, scd_J.brm)
+├── saves-export/             saves exported from the Saves screen
+├── import/                   saves to import
 ├── states/                   save states
-├── covers/                   your own cover images
-├── logs/                     the session log
+├── covers/                   your own cover images, and the downloaded ones
+├── logs/                     the session log (send it with bug reports)
 └── MegaStation.ini           settings
 ```
 
-## Controls
+Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) an `md/` or
+`MegaStation/` folder (Settings > System > Games folder on drives), and the NFS shares of Settings > System > NFS shares.
 
-The PS5 controller as a six-button pad:
+## Controls
 
 | DualSense | Mega Drive |
 |---|---|
-| D-pad | D-pad |
 | Square, Cross, Circle | A, B, C |
 | L1, Triangle, R1 | X, Y, Z |
 | Options | Start |
 | Touchpad (a tap) | Mode |
+| D-pad (and the left stick, if Left stick as D-pad is on) | D-pad |
 
-**Light guns.** Sega's Menacer and Konami's Justifier go in port 2, aimed by pointing the controller at the screen (its
-motion sensor): R2 fires, R3 re-centres the aim, hold L2 or Square to aim off the screen (a Justifier reload). The
-Menacer also has Cross and Circle (A and B) and Options (Start). Each goes to the games made for it (Menacer 6-Game
-Cartridge, T2: The Arcade Game, Body Count...; Lethal Enforcers I and II, Snatcher), or as Settings > Controls > Light gun
-says. In Lethal Enforcers the menus are worked from the pad in port 1; its Gun Adjust screen fits the aim to you. BlastEm
-has no light guns of its own: MegaStation adds them, and a crosshair where you aim (Settings > Controls: its
-style, colour and size, or off) (`cores/blastem/patches`), the way Genesis Plus GX emulates them.
+**Light guns:** the Menacer and the Justifier go in port 2. Point the DualSense at the screen to aim (motion sensor),
+R2 fires, R3 re-centres the aim, hold L2 or Square to aim off the screen (a Justifier reload). The Menacer also has
+Cross and Circle (A and B) and Options (Start). In Lethal Enforcers the menus are worked from the pad in port 1; its
+Gun Adjust screen fits the aim to you. BlastEm has no light guns of its own: MegaStation adds them
+(`cores/blastem/patches`), the way Genesis Plus GX emulates them.
 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
-reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
+reset it. The game menu (save states, discs, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad.
+
+## Settings worth knowing
+
+- **Settings > System > BIOS**: the BIOS each region's Sega CD games and the 32X's games use (Automatic, or one of
+  yours).
+- **Settings > Controls**: the light gun (Automatic gives each gun to its games; Menacer, Justifier or off), its
+  crosshair (its style, colour and size), adaptive triggers, the left stick as a D-pad.
+- **Settings > Library**: the case style (jewel cases, DVD cases, or by cover), the disc and cartridge animations.
+- **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
+
+## Known limitations
+
+- No real discs: USB disc drives aren't supported. CHD images are the way to play.
+- No RetroAchievements, cheats, rewind or run-ahead yet.
+- Save states belong to the BlastEm version that made them: states from another MegaStation version may not load.
+  Saves (battery saves and backup RAM) always carry over.
+- Surgical Strike (Brazil), a Sega CD 32X disc, doesn't start: it runs in no emulator yet.
 
 ## Building from source
 
 On Linux or WSL (Ubuntu 24.04):
 
 ```bash
-sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake
+sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake gh
+gh auth login                                            # the build downloads the PS5's Vulkan driver with gh
 git clone <this repository> MegaStation && cd MegaStation
-git submodule update --init --recursive third_party/rcheevos
-git submodule update --init third_party/swanstation      # its libretro headers
-git clone https://github.com/libretro/blastem third_party/blastem
-git -C third_party/blastem checkout 1935a966             # the BlastEm this version was tested with
-SYSTEM=md make                                           # -> dist/PPSA98645/ and MegaStation-PS5-v<version>.zip
+tools/station/build.sh md                                # -> dist/PPSA98645/ and MegaStation-PS5-v<version>.zip
 ```
 
-`tools/build-blastem.sh` applies MegaStation's changes to BlastEm (`cores/blastem/patches`: the light guns) to a copy.
-The first build takes a while: BlastEm generates its CPU interpreters as C, tens of megabytes of it.
-`tools/test-blastem.sh` tries the emulator on a PC first (`MD_BIOS=<folder> tools/test-blastem.sh game.chd` for a Sega CD
-disc).
+`tools/station/build.sh` clones BlastEm beside the repository (`~/BlastEm`) at the commit this release was tested on,
+and fetches everything else the build needs. `tools/build-blastem.sh` applies MegaStation's changes to BlastEm
+(`cores/blastem/patches`) to a copy; the first build takes a while, as BlastEm generates its CPU interpreters as C, tens
+of megabytes of it. `tools/test-blastem.sh` tries the emulator on a PC first (`MD_BIOS=<folder> tools/test-blastem.sh
+game.chd` for a Sega CD disc).
 
 ## Credits
 
 - **MegaStation-PS5**: JJBurtenshaw.
-- **[BlastEm](https://www.retrodev.com/blastem/)**, the emulator: Michael Pavone (GPL v3 or later); its libretro core
-  from [libretro/blastem](https://github.com/libretro/blastem).
+- **[BlastEm](https://www.retrodev.com/blastem/)**, the Mega Drive / Genesis, Sega CD and 32X emulator: Michael Pavone;
+  its libretro core from [libretro/blastem](https://github.com/libretro/blastem).
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
 - Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
   bezels from [The Bezel Project](https://github.com/thebezelproject).
 - Everything else, with its licence: [`systems/md/THIRD-PARTY.txt`](systems/md/THIRD-PARTY.txt).
 
-**Made with AI.** MegaStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested
-on a PS5 by JJBurtenshaw. The logo and the home screen background were made with AI image generation.
+**Made with AI.** MegaStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on
+a PS5 by JJBurtenshaw. The logo and the home screen background were made with AI image generation.
 
 ## Legal
 
