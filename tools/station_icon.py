@@ -8,6 +8,7 @@ makes one app's icon again from its logo:
 
 SPDX-License-Identifier: GPL-3.0-or-later
 """
+import shutil
 import sys
 from pathlib import Path
 
@@ -52,9 +53,11 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     system = sys.argv[1]
-    sce = ROOT / "sce_sys" if system == "stub" else ROOT / "systems" / system / "sce_sys"
+    sce = ROOT / "systems" / system / "sce_sys"
     make_icon(Image.open(logo_of(system))).save(sce / "icon0.png", optimize=True)
     print("wrote", sce / "icon0.png")
+    if system == "stub":  # StubStation's are the top-level sce_sys's too: the repository's own app's
+        shutil.copyfile(sce / "icon0.png", ROOT / "sce_sys" / "icon0.png")
 
 
 if __name__ == "__main__":

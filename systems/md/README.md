@@ -32,6 +32,12 @@ MegaStation is built to play games as the consoles do:
   - the 68000's run loop keeps to its cycle budget, and a byte written to memory isn't written twice;
   - the 32X's SH-2 moves 16 bytes at a time when a game asks it to (32X CD video played at half its height without it);
   - CD audio from CHD images starts where the disc's does (their pregaps read as `chdman` stores them).
+  - a branch in another branch's delay slot raises the SH-2's slot illegal exception, as the chip does, instead of
+    running (*Surgical Strike* crashed just past its license screen without it; PicoDrive has done this since 2017);
+  - the console's Reset sends the 32X's SH-2s their reset interrupt, and a reset SH-2 starts with an empty prefetch
+    (*After Burner*, *Spider-Man: Web of Fire*, *BC Racers* and *Blackthorne* froze or went wrong on Reset);
+  - a Sega CD disc with "32X" in its volume name is a 32X CD, as *Surgical Strike*'s is though its header says otherwise;
+  - an emulation error stops the game and goes back to the shelf with a message, instead of closing the app.
 
 ## Highlights
 

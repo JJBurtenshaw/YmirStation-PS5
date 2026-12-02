@@ -3719,7 +3719,7 @@ static void game_screen(PadState *pads)
         ahead_size = host_state_size();
         ahead_state = ahead_size ? malloc(ahead_size) : NULL;
     }
-    for (int i = 0; i < runs; ++i)
+    for (int i = 0; i < runs && !host_core_stopped(); ++i)
     {
         host_run_frame();
         ra_frame();
@@ -3733,6 +3733,14 @@ static void game_screen(PadState *pads)
             host_unserialize(ahead_state, ahead_size);
             host_set_speculative(false);
         }
+    }
+    /* the core stopped the game on an emulation error: back to the shelf, saying so (no quick resume of it is kept) */
+    if (host_core_stopped())
+    {
+        SwanStationPS5_log("the core stopped the game on an emulation error: back to the shelf");
+        app_stop_game();
+        app_toast_for("The game stopped: the emulator hit an error it can't go on from", 6.0f);
+        return;
     }
     /* Quick resume: checkpoint every three minutes. */
     static float since_resume;

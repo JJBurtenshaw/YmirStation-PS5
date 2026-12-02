@@ -17,6 +17,7 @@ for the home and launch screens and behind the no-cover picture. The case art ta
 
 SPDX-License-Identifier: GPL-3.0-or-later
 """
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -110,8 +111,9 @@ def main():
     accent = hex_rgb(meta.get("accent", "#4fa3ff"))
     name = meta["name"]
     base = ROOT / "systems" / system
-    # StubStation, the repository's own app: its sce_sys pictures and no-cover picture are the top-level ones
-    sce = ROOT / "sce_sys" if system == "stub" else base / "sce_sys"
+    # StubStation, the repository's own app: its no-cover picture is the top-level one, and its sce_sys pictures are
+    # copied to the top-level sce_sys too (the repository's own app's, read by homebrew stores)
+    sce = base / "sce_sys"
     assets = ROOT / "assets" if system == "stub" else base / "assets"
     for d in (base / "art", sce, assets):
         d.mkdir(parents=True, exist_ok=True)
@@ -147,6 +149,9 @@ def main():
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_dds.py"), str(big), str(sce / "pic0.dds"),
                     str(big), str(sce / "pic1.dds")], check=True)
     big.unlink()
+    if system == "stub":
+        for f in ("icon0.png", "pic0.dds", "pic1.dds"):
+            shutil.copyfile(sce / f, ROOT / "sce_sys" / f)
     print("wrote", base / "art" / meta.get("logo", "station-logo.png"), sce / "icon0.png",
           sce / "pic0.dds", sce / "pic1.dds", assets / "nocover.png")
 

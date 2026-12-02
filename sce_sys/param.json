@@ -7,9 +7,9 @@
   "attribute": 0,
   "attribute2": 0,
   "attribute3": 524352,
-  "conceptId": "98644",
+  "conceptId": "98642",
   "contentBadgeType": 1,
-  "contentId": "IV0000-PPSA98644_00-STUBSTATION00000",
+  "contentId": "IV0000-PPSA98642_00-YMIRSTATION00000",
   "contentVersion": "01.000.000",
   "downloadDataSize": 256,
   "gameIntent": {
@@ -22,7 +22,7 @@
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {
-      "titleName": "StubStation"
+      "titleName": "YmirStation"
     }
   },
   "masterVersion": "01.00",
@@ -33,6 +33,6 @@
   },
   "requiredSystemSoftwareVersion": "0x0000000000000000",
   "sdkVersion": "0x0000000000000000",
-  "titleId": "PPSA98644",
+  "titleId": "PPSA98642",
   "versionFileUri": ""
 }

@@ -8,9 +8,11 @@ SHELL := /bin/bash
 -include .env
 
 # Station: which system's app to build (its profile is src/profiles/<SYSTEM>.h): stub, StubStation with the test core
-# (the default: its sce_sys art, README and case art are the repository's own, at the top), saturn (YmirStation, Ymir),
+# (the default: its README and case art are the repository's own, at the top), saturn (YmirStation, Ymir),
 # pce (TurboStation, Geargrafx), md (MegaStation, BlastEm) or snes (CycleStation, bsnes), each in systems/<SYSTEM>/
 # with its own title ID, data folder, sce_sys art, README and case art (over the top-level assets).
+# The top-level sce_sys is the repository's own app's (StubStation's here; each app's repository gets its own there,
+# tools/station/release-one.sh), for what reads a repository for its app: homebrew stores. The builds don't use it.
 SYSTEM ?= stub
 ifeq ($(SYSTEM),saturn)
 STATION_DEFINITIONS :=
@@ -27,8 +29,8 @@ else ifeq ($(SYSTEM),stub)
 # StubStation: the built-in test core (src/core/stub_core.c), no emulator to build
 STATION_DEFINITIONS := STATION_SYSTEM_STUB=1
 APP_CORE ?= stub
-APP_PARAM ?= sce_sys/param.json
-APP_SCE_SYS ?= sce_sys
+APP_PARAM ?= systems/stub/sce_sys/param.json
+APP_SCE_SYS ?= systems/stub/sce_sys
 APP_ASSETS_OVERLAY ?=
 else ifeq ($(SYSTEM),md)
 # MegaStation: BlastEm, the Mega Drive / Genesis and Sega CD emulator

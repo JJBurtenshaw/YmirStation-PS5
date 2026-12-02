@@ -83,6 +83,16 @@ cd "$TS_DIR"
 [[ $(git branch --show-current) == "$branch" ]] || die "$TS_DIR isn't on the $branch branch"
 [[ -z $(git status --porcelain --untracked-files=no --ignore-submodules) ]] || die "$TS_DIR has uncommitted changes"
 readme() { git show "$SRC:systems/$SYSTEM/README.md" | sed '1,3{/^<!--/,/-->$/d}'; }
+# The app's own README.md, and its param.json, icon and backgrounds as the top-level sce_sys: what a homebrew store reads
+# from a repository for its app (the source's top-level sce_sys is StubStation's; the builds use systems/<system>/sce_sys)
+app_files=(README.md sce_sys/param.json sce_sys/icon0.png sce_sys/pic0.dds sce_sys/pic1.dds)
+put_app_files() {
+    readme >README.md
+    local f
+    for f in param.json icon0.png pic0.dds pic1.dds; do
+        git show "$SRC:systems/$SYSTEM/sce_sys/$f" >"sce_sys/$f"
+    done
+}
 # main on GitHub may have moved on without this worktree (pushed from elsewhere): its commits come in first, so the
 # push below stays a fast-forward
 if git ls-remote --exit-code "https://github.com/$TS_REPO.git" main >/dev/null 2>&1; then
@@ -96,22 +106,22 @@ if git ls-remote --exit-code "https://github.com/$TS_REPO.git" main >/dev/null 2
         echo "merged GitHub's main ($(git rev-parse --short FETCH_HEAD))"
     fi
 fi
-# this checkout's new commits; the only file the branch changes is README.md, the app's wins there
-# (README.md conflicts every time both changed it: expected, and settled here, so git's conflict message is kept quiet)
+# this checkout's new commits; the only files the branch changes are the app's own (app_files), the app's win there
+# (they conflict every time both changed them: expected, and settled here, so git's conflict message is kept quiet)
 if ! git "${git_id[@]}" merge --quiet --no-edit "$SRC" >/dev/null 2>&1; then
-    git diff --name-only --diff-filter=U | grep -qvx README.md &&
-        echo "note: files other than README.md conflicted; the $SRC branch's versions are kept"
+    git diff --name-only --diff-filter=U | grep -qvxF -f <(printf '%s\n' "${app_files[@]}") &&
+        echo "note: files other than $app's own conflicted; the $SRC branch's versions are kept"
     git checkout --theirs -- . 2>/dev/null || true
-    readme >README.md
+    put_app_files
     git add -A
     git "${git_id[@]}" commit --quiet --no-edit || die "couldn't merge $SRC into $branch"
 fi
-readme >README.md
-if ! git diff --quiet -- README.md; then
-    git add README.md
-    git "${git_id[@]}" commit --quiet -m "$app's README" \
-        -m "README.md is systems/$SYSTEM/README.md: this repository is $app's (the source's own README is StubStation's, in StubStation-PS5)."
-    echo "README.md: $app's"
+put_app_files
+if ! git diff --quiet -- "${app_files[@]}"; then
+    git add -- "${app_files[@]}"
+    git "${git_id[@]}" commit --quiet -m "$app's README and app files" \
+        -m "README.md is systems/$SYSTEM/README.md, and sce_sys/ holds systems/$SYSTEM/sce_sys's param.json, icon and backgrounds: this repository is $app's (the source's own are StubStation's, in StubStation-PS5)."
+    echo "README.md and sce_sys: $app's"
 fi
 echo "$branch at $(git log -1 --format='%h %s')"
 fi

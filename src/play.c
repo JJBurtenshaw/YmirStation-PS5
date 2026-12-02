@@ -231,7 +231,7 @@ bool play_has_resume(const Game *g, long *age_seconds)
 
 void play_save_resume(bool background)
 {
-    if (!app.game || game_is_bios(app.game) || !app.settings.quick_resume || ra_hardcore())
+    if (!app.game || game_is_bios(app.game) || !app.settings.quick_resume || ra_hardcore() || host_core_stopped())
         return;
     char path[SwanStationPS5_PATH_MAX];
     play_resume_path(app.game, path, sizeof(path));
@@ -272,7 +272,7 @@ int play_auto_list(int slots[AUTO_SLOTS], long ages[AUTO_SLOTS])
 
 bool play_save_auto(void)
 {
-    if (!app.game || game_is_bios(app.game) || ra_hardcore())
+    if (!app.game || game_is_bios(app.game) || ra_hardcore() || host_core_stopped())
         return false;
     int slots[AUTO_SLOTS];
     long ages[AUTO_SLOTS];

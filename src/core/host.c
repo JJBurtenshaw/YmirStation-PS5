@@ -496,6 +496,7 @@ static struct retro_system_av_info av_info;
 static struct retro_disk_control_ext_callback disk;
 static bool disk_available;
 static bool loaded;
+static volatile bool core_stopped; /* the core stopped the game on an error it can't go on from (host_core_stopped) */
 #if defined(STATION_EMU_THREAD)
 /* The emulation thread (host_run_frame): while it runs a frame, the core's callbacks land here instead */
 static bool emu_threaded;                         /* frames run on the emulation thread */
@@ -2338,6 +2339,13 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
                 md_core_message[--n] = '\0';
         }
 #endif
+        /* the core stopped the game on an emulation error (BlastEm: cores/blastem/patches/0012): the app goes back to the
+         * shelf and says so */
+        if (msg && loaded && strstr(msg, "ERROR: The game stopped"))
+        {
+            core_stopped = true;
+            return true;
+        }
         if (msg && msg[0] && (osd_wanted || !strncmp(msg, "ERROR: ", 7)))
         {
             char shown[512];
@@ -3020,6 +3028,7 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     disc_restore(game_path);
     struct retro_game_info info = {game_path, NULL, 0, NULL};
     sbi_missing = false;
+    core_stopped = false;
     if (!core->load_game(&info))
     {
         snprintf(error, error_size, "%s",
@@ -3235,6 +3244,11 @@ void host_unload(void)
 bool host_loaded(void)
 {
     return loaded;
+}
+
+bool host_core_stopped(void)
+{
+    return loaded && core_stopped;
 }
 
 void *host_memory_data(unsigned id)

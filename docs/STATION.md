@@ -2,8 +2,8 @@
 
 StubStation (the test app), YmirStation (Saturn), TurboStation (PC Engine), MegaStation (Mega Drive) and CycleStation
 (Super Nintendo) are one program: SwanStationPS5's interface with one emulator per app, chosen when building.
-StubStation is the repository's own app (its README, `sce_sys/` and case art are the top-level ones, and
-`make` alone builds it); every other app has its folder in `systems/`. This guide takes a new system from nothing to a working app.
+StubStation is the repository's own app (its README and case art are the top-level ones, its `sce_sys/` is copied to
+the top level for homebrew stores, and `make` alone builds it); every other app has its folder in `systems/`. This guide takes a new system from nothing to a working app.
 MegaStation (`md`) is the example throughout.
 
 ## 1. How the apps are put together
@@ -16,7 +16,7 @@ MegaStation (`md`) is the example throughout.
 | `src/core/host.c` | runs the emulator's libretro core: its functions (`CoreApi`), options, controllers, BIOS, saves, states |
 | `src/ui/settings_<system>.inc` | the system's settings rows |
 | `src/config.c` | reads and writes the settings (`<App>.ini`) |
-| `systems/<system>/` | `sce_sys/` (param.json, icon, backgrounds), `assets/` (copied over `assets/`), `art/`, README, licences (StubStation's `sce_sys/`, `assets/` and README are the top-level ones) |
+| `systems/<system>/` | `sce_sys/` (param.json, icon, backgrounds), `assets/` (copied over `assets/`), `art/`, README, licences (StubStation's `assets/` and README are the top-level ones; the top-level `sce_sys/` is a copy of the repository's own app's, which `tools/station/release-one.sh` puts in each app's repository) |
 | `src/core/stub_core.c` | the test core: the emulator until the real one is in |
 
 Code for one system only sits under its own `#if defined(STATION_<SYSTEM>)` (`STATION_PCE`, `SwanStationPS5_CORE_YMIR`

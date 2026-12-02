@@ -14,6 +14,8 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
                char *error, size_t error_size);
 void host_unload(void);
 bool host_loaded(void);
+/* The core stopped the game on an emulation error it can't go on from: back to the shelf (no states of it are kept). */
+bool host_core_stopped(void);
 /* "SwanStation": the emulator of the loaded game */
 const char *host_core_name(void);
 /* The emulator a game would get with these settings ("SwanStation"). */
