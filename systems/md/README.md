@@ -26,6 +26,8 @@ MegaStation is built to play games as the consoles do:
 - **Each game at its own pace**: every frame is shown when the game's own clock says (59.92 frames a second for an
   NTSC game, 49.70 for a PAL one), not rounded to the TV's refresh. On a TV with VRR the TV follows the game, so no
   frame is dropped or shown twice.
+- **Tested on the hardest**: Titan's *Overdrive 2*, a demo built on the Mega Drive's timing edge cases that its authors
+  said no emulator could run, plays from start to finish (PAL, as it requires), every scene through the end credits.
 - **Fixes to BlastEm's emulation**, each found on a game that went wrong (`cores/blastem/patches`):
   - the Sega CD's data transfers keep a word the BIOS acknowledges mid-transfer (*Tomcat Alley* didn't boot without it);
   - the main CPU reading word RAM brings the Sega CD's CPU up to date first, as the BIOS's boot hand-off expects;
