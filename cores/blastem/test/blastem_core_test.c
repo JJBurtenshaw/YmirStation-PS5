@@ -8,6 +8,7 @@
  * MD_SNAP_EVERY=N   writes frame-NNNNN.ppm every N frames (what a Sega CD disc gets to, picture by picture)
  * MD_SYSTEM=32xcd   BlastEm's system type (blastem_system_type), as MegaStation sets it for a 32X CD disc
  * MD_SWAP=F:D       opens the tray at frame F, puts in disc D (from 0, of the game's .m3u), closes it 60 frames later
+ * MD_RESET=F,...   presses the console's Reset (retro_reset, as the game menu's Reset) before frame F
  * MD_PRESS=F:B,...  holds button B (a RETRO_DEVICE_ID_JOYPAD_* number: 3 Start, 8 A, 0 B, 9 C... as BlastEm maps them)
  *                   for 10 frames from frame F, e.g. MD_PRESS=900:3,1500:3
  *
@@ -25,7 +26,7 @@ void md_retro_set_input_poll(retro_input_poll_t); void md_retro_set_input_state(
 void md_retro_init(void); void md_retro_deinit(void); bool md_retro_load_game(const struct retro_game_info *);
 void md_retro_unload_game(void); void md_retro_get_system_av_info(struct retro_system_av_info *);
 void md_retro_get_system_info(struct retro_system_info *);
-void md_retro_set_controller_port_device(unsigned, unsigned); void md_retro_run(void);
+void md_retro_set_controller_port_device(unsigned, unsigned); void md_retro_run(void); void md_retro_reset(void);
 size_t md_retro_serialize_size(void); bool md_retro_serialize(void *, size_t); bool md_retro_unserialize(const void *, size_t);
 void *md_retro_get_memory_data(unsigned); size_t md_retro_get_memory_size(unsigned);
 static unsigned fw, fh, frames, fmt = RETRO_PIXEL_FORMAT_0RGB1555; static size_t samples; static const char *sysdir = ".";
@@ -106,8 +107,14 @@ int main(int argc, char **argv) {
         q = strchr(colon, ',');
         q = q ? q + 1 : NULL;
     }
+    const char *reset_s = getenv("MD_RESET");
     for (int i = 0; i < count; ++i) {
         run_frame = (unsigned)i;
+        for (const char *q = reset_s; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+            if (atoi(q) == i) {
+                md_retro_reset();
+                printf("  frame %d: reset\n", i);
+            }
         if (has_disk && i == swap_at) {
             const bool open = disk.set_eject_state(true), put = disk.set_image_index((unsigned)swap_to);
             printf("  frame %d: tray %s, disc %d %s\n", i, open ? "open" : "FAIL", swap_to + 1, put ? "in" : "FAIL");
