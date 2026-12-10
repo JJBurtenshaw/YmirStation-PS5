@@ -30,6 +30,10 @@ CLAUDE.md
 .claude/
 
 # YmirStation: made by the build or beside it
-assets/saturn-*-index.txt
+# The picture lists the build makes for each system (tools/station/build-one.sh; tools/station/backup-deps.sh keeps them)
+assets/*-bezels-index.txt
+assets/*-boxarts-index.txt
+assets/*-snaps-index.txt
+assets/*-titles-index.txt
 third_party/cereal/
 ymirstation-kit/

@@ -238,6 +238,8 @@ static void barrier(VkCommandBuffer cb, VkImage image, VkImageLayout from, VkIma
     vkCmdPipelineBarrier(cb, src, dst, 0, 0, NULL, 0, NULL, 1, &b);
 }
 
+#include "vk_mirror.inc" /* the screen for the PS VR2 headset (vkp_mirror_*) */
+
 /* ---------------------------------------------------------------- setup steps */
 
 #if defined(SS5_VKP_DESKTOP)
@@ -640,6 +642,13 @@ static bool create_swapchain(char *error, size_t size)
     info.imageExtent = V.extent;
     info.imageArrayLayers = 1;
     info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+#if defined(STATION_VR)
+    /* RedStation: copied from too, where the display allows it: the headset's mirror of the screen (vk_mirror.inc) */
+    M.supported = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+    if (M.supported)
+        info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    SwanStationPS5_log("vulkan: the screen %s be mirrored to a headset", M.supported ? "can" : "can't");
+#endif
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.preTransform = caps.currentTransform;
     info.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
@@ -2044,6 +2053,7 @@ bool vkp_begin_frame(void)
     VkResult r = vkWaitForFences(V.device, 1, &V.done[f], VK_TRUE, UINT64_MAX);
     if (r != VK_SUCCESS)
         return false;
+    mirror_collect(f); /* the picture this frame's last use made for the headset, if it made one */
     r = vkAcquireNextImageKHR(V.device, V.swapchain, UINT64_MAX, V.acquired[f], VK_NULL_HANDLE,
                                &V.acquired_image);
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
@@ -2323,6 +2333,7 @@ static void present_frame(bool ui, const uint32_t *pixels, size_t pitch_bytes)
         draw_quad(cb, V.canvas_set, 0, 0, (float)V.extent.width, (float)V.extent.height, 0.0f, 1.0f, none, plain);
     }
     vkCmdEndRenderPass(cb);
+    mirror_record(cb, f, V.images[index], ui && !game); /* the headset's copy of the screen, when it wants one */
     vkEndCommandBuffer(cb);
 
     VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2376,6 +2387,8 @@ static void destroy_device_objects(void)
         return;
     vkDeviceWaitIdle(V.device);
     capture_destroy();
+    mirror_destroy();
+    M.failed = false;
     ui_destroy();
     fg_free();
     if (V.fg_pacing)
@@ -2721,6 +2734,16 @@ void vkp_prepare_game(int shader, bool fsr)
 }
 
 bool vkp_begin_frame(void) { return false; }
+void vkp_mirror_want(bool on) { (void)on; }
+void vkp_mirror_stereo(bool on) { (void)on; }
+void vkp_ui_view(int view) { (void)view; }
+bool vkp_ui_stereo(void) { return false; }
+uint32_t vkp_mirror_copy(uint8_t *rgba, int *w, int *h, uint32_t known)
+{
+    (void)rgba, (void)known;
+    *w = *h = 0;
+    return 0;
+}
 
 bool vkp_open(int canvas_w, int canvas_h, char *error, size_t size)
 {

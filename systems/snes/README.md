@@ -54,11 +54,38 @@ Low, High): all 9 runs pass.
 - **Controllers**: the Super Nintendo pad, the Super Multitap for up to four players, the Super Scope and Konami's
   Justifier light guns (aimed by pointing the DualSense, with a crosshair), and the Super NES Mouse on the touchpad.
   Each goes to the games made for it by itself (Mario Paint gets the mouse).
-- **Saves**: each game's battery save, written every few seconds while it changes. The Saves screen lists them, exports
-  and imports them, and deletes them.
+- **Saves**: each game's battery save. Every 2 seconds the app compares the game's save memory with the copy it last
+  wrote, in memory, and writes the file only when the game has changed it, on a thread of its own so the game never
+  waits on the storage; the last change is written when you quit. The Saves screen lists them, exports and imports
+  them, and deletes them.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
-- In English, French, Portuguese, Spanish and Japanese.
+- In English, French, Brazilian Portuguese, Spanish and Japanese.
+
+## What's new
+
+The interface's latest round of improvements, shared by every Station app:
+
+- **Brazilian Portuguese** throughout: the Portuguese translation is Português (Brasil), every line reread (tela,
+  console, arquivo, controle, salvar).
+- **Battery saves written on a thread of their own**: a game that changes its save often no longer delays a frame each
+  time it's written.
+- **Video output** says plainly what's known about VRR, without the 60 Hz figures that made a 120 Hz TV look as if it
+  weren't working.
+- **Covers**: Skraper's box fronts in `media/images` (its Recalbox layout) are found, and *Look for every missing cover*
+  looks beside your games first, so it works with downloads off too.
+- A zipped folder of scraped pictures beside the games (`media.zip`, `images.zip`...) is no longer listed as a game.
+- **After an update**, a notice gives the new version and says your settings were kept; *Reset to Factory Settings* is
+  in Settings > System, asked first. The game menu's *Reset* asks first too, so a stray press doesn't lose your
+  progress.
+- **The shelf's tabs**: the chosen tab says how many games it holds, whichever tab it is.
+- **Settings from your phone**: a page at a time, each ending with Continue and the last with Done; the keyboard stays
+  open while you type, and a new NFS share starts with your last one's server and folder.
+- **Drives' free space** shows on consoles where it read nothing before: it's read again through the system's own file
+  calls, and never guessed.
+- **Settings > Library**: Background and Sort by sit with Theme, in the Shelf group at the top.
+- **One interface for every app**: this app's interface is the one every Station app shares, also used as the shelf of a
+  Supermodel (Sega Model 3) port in progress, so every app gets the same fixes.
 
 ## Also in the app
 
@@ -66,12 +93,13 @@ Low, High): all 9 runs pass.
   nothing waits for the network while you play.
 - **Your scraped art**: covers, box backs, spines, box tops, screenshots, title screens and cartridge scans already
   scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded
-  (Settings > Library > Use scraped art beside games).
+  (Settings > Library > Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Zipped games and firmware packs**: a zipped game plays as it is, and a zip in the BIOS folder counts as the files
   in it.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: CycleStation's own four (Super Nintendo, from the American console's purple; Super Famicom; Mode 7
   and Satellaview) and Arcade, Bubblegum, Midnight and Terminal, each with its own colours, fonts and shelf.
 
@@ -116,7 +144,7 @@ are used too, known or not.
 
 ## Getting started
 
-1. **Download** `CycleStation-PS5-v<version>.zip` (for example `CycleStation-PS5-v1.0.0.zip`) from the
+1. **Download** `CycleStation-PS5-v<version>.zip` (for example `CycleStation-PS5-v1.1.0.zip`) from the
    [latest release](../../releases/latest) and extract it: it holds the `PPSA98646` folder.
 2. **Install the app**: copy the `PPSA98646` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
@@ -135,6 +163,7 @@ are used too, known or not.
    /data/CycleStation/games/Seiken Densetsu 3 (Japan).zip
    ```
 7. **Restart CycleStation.** Covers download, then the shelf opens with your games.
+   Better still: scrape your games with Skraper for their real box art (*Covers: scrape your games with Skraper*, below).
 
 ### Folders
 
@@ -156,6 +185,39 @@ Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt
 `CycleStation/` folder (Settings > System > Games folder on drives), and the NFS shares of Settings > System > NFS
 shares.
 
+## Covers: scrape your games with Skraper
+
+Your games look their best with real box art, so if you can, scrape them with [Skraper](https://www.skraper.net/) (art
+from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media` folder beside your games: in the games'
+folder, or the one above it. CycleStation uses it before anything it downloads, with downloads off too, from the
+console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on by default). Select these media
+in Skraper (shown here for OutRun). Skraper's folder names don't always say what they hold, so the table below gives the
+folder each one is saved in and where CycleStation uses it.
+
+<p align="center">
+  <img src="docs/screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+Set Skraper's image size to fit 1920×1080, keeping the ratio. Big box scans then come down to 1080 pixels high, the
+most CycleStation uses, and smaller pictures stay as they are on ScreenScraper (they are never enlarged).
+
+<p align="center">
+  <img src="docs/screenshots/skraper-resize.png" width="63%" alt="Skraper's image size: Resize width to 1920, Resize height to 1080, Keep image ratio">
+</p>
+
+| In Skraper | Folder in `media` | What's in it | Where it shows |
+|---|---|---|---|
+| Box 2D | `box2dfront` (or `covers`), or `images` in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | box fronts | the front of each box on the shelf |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs, sides and tops | L3 turns a box round to its back; the side goes down its spine and the top on the box's top end (Settings > Library > Box backs, Spines) |
+| Support | `support` | **cartridge scans** | the cartridge that comes up out of the box when a game starts |
+| Screenshot | `screenshot` | gameplay screenshots | a game's details |
+| Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on.
+
 ## Controls
 
 | DualSense | Super Nintendo |
@@ -163,7 +225,7 @@ shares.
 | Cross, Circle | B, A |
 | Square, Triangle | Y, X |
 | L1, R1 | L, R |
-| Create, Options | Select, Start |
+| Touchpad (a tap), Options | Select, Start |
 | D-pad (or the left stick) | D-pad |
 
 **Light guns:** for a Super Scope or Justifier game, point the DualSense at the screen to aim (motion sensor), R2 fires,
@@ -186,6 +248,9 @@ touchpad + R3, L3 + R3 or Options + touchpad.
   their own), the console's power-on state, high-level coprocessors, and Coprocessor firmware (what was found, or that
   it's missing).
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
+- **Settings > System > Reset to Factory Settings**: every setting back to how it was when CycleStation was installed,
+  and every game's own settings removed (your games, saves and save states stay). It asks first. After an update
+  your settings are kept; this is the way back if something goes wrong.
 
 ## Known limitations
 

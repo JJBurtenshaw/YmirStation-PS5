@@ -24,6 +24,16 @@ const char *host_emulator_for(const Settings *settings, const char *serial);
 void host_set_pads(const PadState pads[SwanStationPS5_MAX_PADS]);
 /* Port 1's device for the next host_load: 0 a pad, 1 GunCon, 2 Justifier. */
 void host_set_gun(int device);
+#if defined(STATION_MD) && defined(STATION_VR)
+/* MegaStation and PS VR2: the game's frames to the headset (on: Settings > PS VR2 on); the Sega VR headset in port 2
+ * for the next game started (Nuclear Rush, with PS VR2 on), and where the player's head points (degrees turned right of
+ * straight ahead, and up) */
+void host_set_vr(bool on);
+void host_set_segavr(bool on);
+bool host_segavr(void);
+bool host_segavr_waiting(void); /* the game waiting on the Sega VR headset after resetting it (run fast meanwhile) */
+void host_segavr_head(float right, float up);
+#endif
 /* The console region the core is told while a BIOS starts with no disc ("NTSC-U", "NTSC-J", "PAL"); NULL for the settings' own. */
 void host_set_region_override(const char *region);
 /* The disc of a multi-disc game the next host_load starts on (0 is the first); -1 leaves it to the saved one. */
@@ -73,6 +83,36 @@ const struct retro_memory_map *host_memory_map(void);
 void *host_memory_data(unsigned id); /* retro_get_memory_data of the running core */
 size_t host_memory_size(unsigned id);
 
+#if defined(STATION_EMBEDDED)
+/* the host app's game, under the in-game menu (main.c's station_embedded_menu): its states, reset and picture */
+bool embedded_host_active(void);
+bool embedded_host_can_save(void);
+bool embedded_host_in_test(void);
+int embedded_buttons_count(void);
+/* Screens (a game on two): 0 for a game on one, else 1 (the left one shown) or 2 (both); set: both or the left */
+int embedded_screens(void);
+void embedded_screens_set(bool both);
+/* The in-game menu's Screenshot: the game's picture as the menu opened over it (its letterbox left out), saved where
+ * asked: SHOT_SHELF the game's picture on the shelf (as a cover picked by hand), SHOT_DETAILS its gameplay picture in
+ * Details, SHOT_SAVE a new file in <root>/screenshots. False (and why, in msg) when it couldn't be. */
+enum
+{
+    SHOT_SHELF,
+    SHOT_DETAILS,
+    SHOT_SAVE
+};
+bool embedded_screenshot(int where, char *msg, size_t size);
+const char *embedded_button_name(int index);
+int embedded_button_get(int index);
+void embedded_button_set(int index, int choice);
+int embedded_button_choices(int index); /* 0 the pad's buttons, 2 Off and On */
+void embedded_buttons_reset(void);
+bool embedded_host_save_state(const char *path);
+bool embedded_host_load_state(const char *path);
+void embedded_host_reset(void);
+bool embedded_host_capture(uint8_t *rgba, int w, int h);
+#endif
+
 int host_disc_count(void);
 int host_disc_index(void);
 bool host_disc_select(int index);
@@ -110,5 +150,21 @@ void host_bios_path(const char *dir, const char *name, char *out, size_t size);
 
 /* TurboStation: the newest System Card in the BIOS folder or its zips, "<name> (<file>)"; false for none */
 bool host_pce_syscard_found(const char *dir, char *out, size_t size);
+
+#if defined(STATION_STEREO)
+/* StereoStation: Settings > Display > 3D view (Settings.vb_view): what the TV shows of the 3D games' two eyes
+ * (src/core/stereo_rgb.c), at once; and the eyes to a PS VR2 headset while it's on */
+void host_stereo_view(int view);
+void host_set_vr(bool on);
+/* the next host_load plays this file instead of the game's (an arcade game's other ROM set, chosen as it starts);
+ * NULL or "" for the game's own. Used once. */
+void host_set_arcade_set(const char *path);
+#endif
+
+#if defined(STATION_VB)
+/* RedStation: Settings > Display > 3D view and Colour (Settings.vb_view, vb_colour): what the TV shows of the two eyes
+ * (src/core/stereo.c), at once, the game paused or not */
+void host_vb_view(int view, int colour);
+#endif
 
 #endif

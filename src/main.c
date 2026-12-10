@@ -24,6 +24,7 @@
 #include "gamedb.h"
 #include "profiles.h"
 #include "covers.h"
+#include "art.h"
 #include "disceta.h"
 #include "discimport.h"
 #include "i18n.h"
@@ -44,6 +45,10 @@
 #include "ui/sfx.h"
 #include "ui/text.h"
 #include "ui/theme.h"
+#if defined(STATION_VR)
+#include "platform/vk/vk_present.h"
+#include "platform/vr/vr.h"
+#endif
 
 #include <dirent.h>
 #include <stdio.h>
@@ -56,6 +61,255 @@
 #include <SDL2/SDL.h>
 #include <string.h>
 #include <time.h>
+#if defined(STATION_EMBEDDED)
+#include "embed.h"
+/* Inside another app (src/embed.h): the game picked on the shelf, handed to the host by station_embedded_run */
+static char embedded_path[SwanStationPS5_PATH_MAX];
+static char embedded_set[SwanStationPS5_PATH_MAX]; /* the set picked in the game's version menu (coverflow.c) */
+static bool embedded_picked;
+static float embedded_fade_in; /* 1 just back from a game: black, fading out */
+/* the in-game menu over the host's game (station_embedded_menu): the host's side, what it ends with, and the game's
+ * picture behind it */
+static const EmbedMenu *embedded_menu;
+static int embedded_menu_result;
+static PlatTexture *embedded_backdrop;
+
+bool embedded_host_active(void)
+{
+    return embedded_menu != NULL;
+}
+
+bool embedded_host_can_save(void)
+{
+    return embedded_menu && embedded_menu->save_states;
+}
+
+int embedded_buttons_count(void)
+{
+    return embedded_menu && embedded_menu->button_count ? embedded_menu->button_count(embedded_menu->user) : 0;
+}
+
+static int embedded_screens_now; /* as chosen while the menu is open (the host's value is as it opened) */
+static bool embedded_game_known; /* the host's game found on the shelf by its file (station_embedded_menu) */
+
+int embedded_screens(void)
+{
+    if (!embedded_menu || !embedded_menu->screens_set || embedded_menu->screens <= 0)
+        return 0;
+    return embedded_screens_now ? embedded_screens_now : embedded_menu->screens;
+}
+
+void embedded_screens_set(bool both)
+{
+    if (embedded_screens() <= 0)
+        return;
+    embedded_screens_now = both ? 2 : 1;
+    embedded_menu->screens_set(both, embedded_menu->user);
+}
+
+const char *embedded_button_name(int index)
+{
+    const char *name = embedded_menu && embedded_menu->button_name ? embedded_menu->button_name(index, embedded_menu->user)
+                                                                   : NULL;
+    return name ? name : "";
+}
+
+int embedded_button_get(int index)
+{
+    return embedded_menu && embedded_menu->button_get ? embedded_menu->button_get(index, embedded_menu->user) : -1;
+}
+
+int embedded_button_choices(int index)
+{
+    return embedded_menu && embedded_menu->button_choices ? embedded_menu->button_choices(index, embedded_menu->user) : 0;
+}
+
+void embedded_button_set(int index, int choice)
+{
+    if (embedded_menu && embedded_menu->button_set)
+        embedded_menu->button_set(index, choice, embedded_menu->user);
+}
+
+void embedded_buttons_reset(void)
+{
+    if (embedded_menu && embedded_menu->buttons_reset)
+        embedded_menu->buttons_reset(embedded_menu->user);
+}
+
+bool embedded_host_in_test(void)
+{
+    return embedded_menu && embedded_menu->in_test;
+}
+
+int app_embedded_menu_end(int result)
+{
+    embedded_menu_result = result;
+    return result;
+}
+
+bool embedded_host_save_state(const char *path)
+{
+    return embedded_menu && embedded_menu->save_states && embedded_menu->save_state &&
+           embedded_menu->save_state(path, embedded_menu->user);
+}
+
+bool embedded_host_load_state(const char *path)
+{
+    if (!embedded_menu || !embedded_menu->save_states || !embedded_menu->load_state ||
+        !embedded_menu->load_state(path, embedded_menu->user))
+        return false;
+    embedded_menu_result = EMBED_MENU_LOADED;
+    return true;
+}
+
+void embedded_host_reset(void)
+{
+    if (embedded_menu && embedded_menu->reset)
+        embedded_menu->reset(embedded_menu->user);
+}
+
+bool embedded_host_capture(uint8_t *rgba, int w, int h)
+{
+    const EmbedMenu *m = embedded_menu;
+    if (!m || !m->frame || m->width <= 0 || m->height <= 0)
+        return false;
+    for (int y = 0; y < h; ++y)
+    {
+        const uint8_t *row = m->frame + (size_t)((y * 2 + 1) * m->height / (2 * h)) * m->width * 4;
+        for (int x = 0; x < w; ++x)
+        {
+            memcpy(&rgba[((size_t)y * w + x) * 4], row + (size_t)((x * 2 + 1) * m->width / (2 * w)) * 4, 4);
+            rgba[((size_t)y * w + x) * 4 + 3] = 255;
+        }
+    }
+    return true;
+}
+
+void *tdefl_write_image_to_png_file_in_memory(const void *image, int w, int h, int num_chans, size_t *len_out);
+void mz_free(void *p);
+
+bool embedded_screenshot(int where, char *msg, size_t size)
+{
+    const EmbedMenu *m = embedded_menu;
+    const Game *g = embedded_game_known && app.game_index >= 0 && app.game_index < app.library.count
+                        ? &app.library.games[app.game_index]
+                        : NULL;
+    if (!m || !m->frame || m->width <= 0 || m->height <= 0)
+    {
+        str_copy(msg, size, tr("There's no picture of the game to keep"));
+        return false;
+    }
+    if (where != SHOT_SAVE && !g)
+    {
+        str_copy(msg, size, tr("This game isn't on the shelf"));
+        return false;
+    }
+    /* the game's picture alone: the host's rectangle, kept inside the frame */
+    int x0 = 0, y0 = 0, w = m->width, h = m->height;
+    if (m->game_w > 0 && m->game_h > 0)
+    {
+        x0 = m->game_x < 0 ? 0 : m->game_x;
+        y0 = m->game_y < 0 ? 0 : m->game_y;
+        w = m->game_w;
+        h = m->game_h;
+        if (x0 + w > m->width)
+            w = m->width - x0;
+        if (y0 + h > m->height)
+            h = m->height - y0;
+    }
+    /* Left only chosen while the menu is open: the picture still shows both screens, so keep the left one's half */
+    if (m->screens == 2 && embedded_screens_now == 1)
+        w /= 2;
+    uint8_t *rgb = w > 0 && h > 0 ? malloc((size_t)w * h * 3) : NULL;
+    if (!rgb)
+    {
+        str_copy(msg, size, tr("Couldn't keep the picture"));
+        return false;
+    }
+    for (int y = 0; y < h; ++y)
+    {
+        const uint8_t *row = m->frame + ((size_t)(y0 + y) * m->width + x0) * 4;
+        for (int x = 0; x < w; ++x)
+            memcpy(rgb + ((size_t)y * w + x) * 3, row + (size_t)x * 4, 3);
+    }
+    size_t len = 0;
+    void *png = tdefl_write_image_to_png_file_in_memory(rgb, w, h, 3, &len);
+    free(rgb);
+    if (!png)
+    {
+        str_copy(msg, size, tr("Couldn't keep the picture"));
+        return false;
+    }
+    bool ok = false;
+    char path[SwanStationPS5_PATH_MAX], dir[SwanStationPS5_PATH_MAX], name[128];
+    if (where == SHOT_DETAILS)
+    {
+        ok = art_set_own(g, ART_SNAP, png, len);
+        str_copy(msg, size, tr(ok ? "Details will show this picture" : "Couldn't keep the picture for Details"));
+    }
+    else
+    {
+        if (where == SHOT_SHELF)
+        {
+            /* as a cover picked by hand (Details, then Square): covers/custom/<key>.png, ahead of any other */
+            char key[80];
+            covers_custom_dir(dir, sizeof(dir));
+            library_cover_key(g, key, sizeof(key));
+            static const char *const exts[] = {"png", "jpg", "jpeg"};
+            for (int i = 0; i < 3; ++i)
+            {
+                snprintf(name, sizeof(name), "%s.%s", key, exts[i]);
+                path_join(path, sizeof(path), dir, name);
+                remove(path);
+            }
+            snprintf(name, sizeof(name), "%s.png", key);
+        }
+        else
+        {
+            /* <root>/screenshots/<game>-<date>-<time>.png */
+            path_join(dir, sizeof(dir), app.paths.root, STATION_SCREENSHOTS);
+            char base[64] = "game";
+            if (g)
+                str_copy(base, sizeof(base), g->set[0] ? g->set : g->id);
+            const time_t now = time(NULL);
+            struct tm tm;
+            localtime_r(&now, &tm);
+            snprintf(name, sizeof(name), "%s-%04d%02d%02d-%02d%02d%02d.png", base, tm.tm_year + 1900, tm.tm_mon + 1,
+                     tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+        }
+        make_dirs(dir);
+        path_join(path, sizeof(path), dir, name);
+        FILE *f = fopen(path, "wb");
+        ok = f && fwrite(png, 1, len, f) == len;
+        if (f && fclose(f) != 0)
+            ok = false;
+        if (!ok)
+            remove(path);
+        if (ok && where == SHOT_SHELF)
+        {
+            /* every set of the game that shows this picture: the one played can be a version hidden behind the
+             * shelf's own (Air Rescue's arescue under arescueu) */
+            char key[80], other[80];
+            library_cover_key(g, key, sizeof(key));
+            for (int i = 0; i < app.library.count; ++i)
+            {
+                library_cover_key(&app.library.games[i], other, sizeof(other));
+                if (!strcmp(key, other))
+                    covers_reload(i);
+            }
+        }
+        if (where == SHOT_SHELF)
+            str_copy(msg, size, tr(ok ? "The shelf will show this picture" : "Couldn't keep the picture for the shelf"));
+        else if (ok)
+            snprintf(msg, size, tr("Saved to %s"), path);
+        else
+            str_copy(msg, size, tr("Couldn't save the screenshot"));
+        SwanStationPS5_log("screenshot: %s %s", path, ok ? "written" : "failed");
+    }
+    mz_free(png);
+    return ok;
+}
+#endif
 static bool sound_low_reset; /* a game started: Low sound delay back to one frame (see the pacing) */
 
 #define UI_RATE 44100
@@ -347,6 +601,9 @@ int app_nav_pad(void)
 
 /* Button presses for menus, with auto-repeat on directions and shoulders. Only the navigating controller counts: the
  * others are for playing. */
+static bool nav_held_ignored; /* back from the host: what is held as the shelf returns (the Cross that answered the host's
+                                * own box) is no press until it is let go */
+
 static uint32_t nav_pressed(const PadState *pads)
 {
     static uint32_t previous;
@@ -364,6 +621,11 @@ static uint32_t nav_pressed(const PadState *pads)
             held |= BIT(BTN_LEFT);
         if (pads[i].lx > 20000)
             held |= BIT(BTN_RIGHT);
+    }
+    if (nav_held_ignored)
+    {
+        nav_held_ignored = false;
+        previous = held;
     }
     uint32_t pressed = held & ~previous;
     const uint32_t dirs = BIT(BTN_UP) | BIT(BTN_DOWN) | BIT(BTN_LEFT) | BIT(BTN_RIGHT) |
@@ -1265,8 +1527,8 @@ static void screen_saw_vrr(bool vrr)
 
 /* ---------------------------------------------------------------- the update question */
 
-/* After an update the first screen asks whether to start from the new version's factory settings: X does, Circle
- * keeps the settings as they are (the answer is saved, so it is asked once). */
+/* After an update the first screen says so: the version now, the settings kept, and where to reset them if something
+ * goes wrong (Settings > System > Reset to Factory Settings). X goes on; shown once (the settings then carry the version). */
 static bool question_open;
 static float question_t;
 
@@ -1354,51 +1616,37 @@ static void reset_question_open(void)
     question_t = 0.0f;
 }
 
-/* true while it is up: the screens below get no buttons */
+/* true while it is up: the screens below get no buttons. X (or Circle) goes on with the settings as they are */
 static bool question_input(uint32_t *pressed)
 {
     if (!question_open)
         return false;
-    if (*pressed & BIT(BTN_CROSS))
+    if (*pressed & (BIT(BTN_CROSS) | BIT(BTN_CIRCLE)))
     {
         question_open = false;
         sfx_play(SFX_SELECT);
-        reset_to_factory(false);
-        if (!app.game)
-            setup_open(SCREEN_LIBRARY); /* everything back to the factory's: the setup again, language first */
-    }
-    else if (*pressed & BIT(BTN_TRIANGLE))
-    {
-        question_open = false;
-        sfx_play(SFX_SELECT);
-        reset_to_factory(true);
-    }
-    else if (*pressed & BIT(BTN_CIRCLE))
-    {
-        question_open = false;
-        sfx_play(SFX_BACK);
         app_save_settings(); /* the settings stay; the file now carries this version */
     }
     *pressed = 0;
     return true;
 }
 
-static void question_draw(void)
+/* A card in the middle of the screen over the rest, darkened: an icon, a title, a few lines word-wrapped, and the
+ * buttons' answers along its bottom (the first in the theme's colour). `t` (0..1) fades and lifts it in. */
+static void draw_card(float t, int icon, const char *title, const char *message, int count, const int *glyphs,
+                      const char *const *labels)
 {
-    if (!question_open)
-        return;
-    question_t = fminf(question_t + app.dt * 8.0f, 1.0f);
-    const float w = 1320, h = 600, pad = 56, size = 30;
-    float x = (plat_width() - w) * 0.5f, y = (plat_height() - h) * 0.5f + (1.0f - question_t) * 24.0f;
-    draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xa0000000u, question_t));
-    draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_PILL_A(0xf8), question_t));
-    icon_draw(ICON_REFRESH, x + (w - 64) * 0.5f, y + pad, 64, argb_alpha(TH_FOCUS, question_t));
-    text_draw_fit(x + w * 0.5f, y + pad + 64 + 18, 38, FONT_BOLD, argb_alpha(TH_TEXT, question_t), ALIGN_CENTER, w - 2 * pad,
-                  tr(SwanStationPS5_TITLE " was updated to the latest version!"));
-    /* the question, word-wrapped and centred */
+    const float w = 1320, h = 560, pad = 56, size = 30;
+    float x = (plat_width() - w) * 0.5f, y = (plat_height() - h) * 0.5f + (1.0f - t) * 24.0f;
+    draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xa0000000u, t));
+    draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_PILL_A(0xf8), t));
+    icon_draw(icon, x + (w - 64) * 0.5f, y + pad, 64, argb_alpha(TH_FOCUS, t));
+    text_draw_fit(x + w * 0.5f, y + pad + 64 + 18, 38, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_CENTER, w - 2 * pad,
+                  title);
+    /* the message, word-wrapped and centred */
     char line[256];
     float yy = y + pad + 64 + 18 + 38 + 26;
-    const char *m = tr("Resetting to the factory settings is recommended because of the new improvements. Do you want to do it? Or reset everything but your setup: NFS shares, drives, BIOS choices, language, theme and refresh rate.");
+    const char *m = message;
     while (*m && yy < y + h - 130)
     {
         size_t best = 0, i = 0;
@@ -1421,30 +1669,117 @@ static void question_draw(void)
             best = strlen(m) < sizeof(line) - 1 ? strlen(m) : sizeof(line) - 1;
         memcpy(line, m, best);
         line[best] = '\0';
-        text_draw(x + w * 0.5f, yy, size, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_CENTER, line);
+        text_draw(x + w * 0.5f, yy, size, FONT_REGULAR, argb_alpha(TH_TEXT, t), ALIGN_CENTER, line);
         yy += size * 1.45f;
         m += best;
         while (*m == ' ')
             ++m;
     }
-    /* the three answers, each with its button: (X) Reset to factory settings  (/\) Reset, keep my setup  (O) Keep my
-     * settings */
-    const float hs = 28, gap = hs * 0.4f;
-    const char *yes = tr("Reset to factory settings"), *keep = tr("Reset, keep my setup"), *no = tr("Keep my settings");
-    const float gw1 = pad_glyph_width(GLYPH_CROSS, hs), gw2 = pad_glyph_width(GLYPH_CIRCLE, hs),
-                gw3 = pad_glyph_width(GLYPH_TRIANGLE, hs);
-    const float w1 = gw1 + gap + text_width(hs, FONT_BOLD, yes), w2 = gw2 + gap + text_width(hs, FONT_REGULAR, no),
-                w3 = gw3 + gap + text_width(hs, FONT_REGULAR, keep);
-    const float space = 48, hy = y + h - pad - hs, total = w1 + space + w3 + space + w2;
+    /* the answers, each with its button, centred along the bottom */
+    const float hs = 28, gap = hs * 0.4f, space = 56, hy = y + h - pad - hs;
+    float widths[4], total = 0;
+    for (int i = 0; i < count && i < 4; ++i)
+    {
+        widths[i] = pad_glyph_width(glyphs[i], hs) + gap + text_width(hs, i ? FONT_REGULAR : FONT_BOLD, labels[i]);
+        total += widths[i] + (i ? space : 0);
+    }
     float hx = x + (w - total) * 0.5f;
-    draw_pad_glyph(GLYPH_CROSS, hx + gw1 * 0.5f, hy + hs * 0.6f, hs);
-    text_draw(hx + gw1 + gap, hy, hs, FONT_BOLD, argb_alpha(TH_FOCUS, question_t), ALIGN_LEFT, yes);
-    hx += w1 + space;
-    draw_pad_glyph(GLYPH_TRIANGLE, hx + gw3 * 0.5f, hy + hs * 0.6f, hs);
-    text_draw(hx + gw3 + gap, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_LEFT, keep);
-    hx += w3 + space;
-    draw_pad_glyph(GLYPH_CIRCLE, hx + gw2 * 0.5f, hy + hs * 0.6f, hs);
-    text_draw(hx + gw2 + gap, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_LEFT, no);
+    for (int i = 0; i < count && i < 4; ++i)
+    {
+        const float gw = pad_glyph_width(glyphs[i], hs);
+        draw_pad_glyph(glyphs[i], hx + gw * 0.5f, hy + hs * 0.6f, hs);
+        text_draw(hx + gw + gap, hy, hs, i ? FONT_REGULAR : FONT_BOLD, argb_alpha(i ? TH_TEXT : TH_FOCUS, t), ALIGN_LEFT,
+                  labels[i]);
+        hx += widths[i] + space;
+    }
+}
+
+static void question_draw(void)
+{
+    if (!question_open)
+        return;
+    question_t = fminf(question_t + app.dt * 8.0f, 1.0f);
+    char message[512];
+    snprintf(message, sizeof(message),
+             tr("Current version: %s. Your settings will be imported. If you encounter any problems, please use the "
+                "\"Reset to Factory Settings\" option in the Settings -> System menu."),
+             SwanStationPS5_VERSION);
+    const int glyphs[1] = {GLYPH_CROSS};
+    const char *const labels[1] = {tr("Continue")};
+    draw_card(question_t, ICON_REFRESH, tr(SwanStationPS5_TITLE " was updated to the latest version!"), message, 1,
+              glyphs, labels);
+}
+
+/* ---------------------------------------------------------------- confirmations */
+
+/* app_confirm_open: a question over whatever is on screen, X to go ahead (its action runs), Circle to leave it */
+static struct
+{
+    bool open;
+    float t;
+    int icon;
+    char title[128], message[512], yes[64];
+    void (*action)(void);
+} confirm;
+
+void app_confirm_open(int icon, const char *title, const char *message, const char *yes, void (*action)(void))
+{
+    confirm.open = true;
+    confirm.t = 0.0f;
+    confirm.icon = icon;
+    str_copy(confirm.title, sizeof(confirm.title), tr(title));
+    str_copy(confirm.message, sizeof(confirm.message), tr(message));
+    str_copy(confirm.yes, sizeof(confirm.yes), tr(yes));
+    confirm.action = action;
+    sfx_play(SFX_SELECT);
+}
+
+static bool confirm_input(uint32_t *pressed)
+{
+    if (!confirm.open)
+        return false;
+    if (*pressed & BIT(BTN_CROSS))
+    {
+        confirm.open = false;
+        sfx_play(SFX_SELECT);
+        if (confirm.action)
+            confirm.action();
+    }
+    else if (*pressed & BIT(BTN_CIRCLE))
+    {
+        confirm.open = false;
+        sfx_play(SFX_BACK);
+    }
+    *pressed = 0;
+    return true;
+}
+
+static void confirm_draw(void)
+{
+    if (!confirm.open)
+        return;
+    confirm.t = fminf(confirm.t + app.dt * 8.0f, 1.0f);
+    const int glyphs[2] = {GLYPH_CROSS, GLYPH_CIRCLE};
+    const char *const labels[2] = {confirm.yes, tr("Cancel")};
+    draw_card(confirm.t, confirm.icon, confirm.title, confirm.message, 2, glyphs, labels);
+}
+
+/* Settings > System > Reset to Factory Settings, once confirmed: every setting the factory's, and from the shelf the
+ * setup again, language first (the games, saves and states stay) */
+static void factory_reset_confirmed(void)
+{
+    reset_to_factory(false);
+    if (!app.game)
+        setup_open(SCREEN_LIBRARY);
+}
+
+void app_factory_reset_ask(void)
+{
+    app_confirm_open(ICON_REFRESH, "Reset to Factory Settings?",
+                     "Every setting goes back to how it was when " SwanStationPS5_TITLE " was first installed, and every "
+                     "game's own settings are removed. Your games, saves and save states are kept. The setup starts "
+                     "again.",
+                     "Reset", factory_reset_confirmed);
 }
 
 /* ---------------------------------------------------------------- achievements banner */
@@ -1684,9 +2019,30 @@ static BlackFramePhase black_frame_phase;
 
 void app_draw_game(uint8_t dim)
 {
+#if defined(STATION_EMBEDDED)
+    /* the host's game, paused under its in-game menu: its picture as it was */
+    if (embedded_menu)
+    {
+        draw_rect(0, 0, (float)plat_width(), (float)plat_height(), 0xff000000u);
+        if (embedded_backdrop)
+            plat_draw_texture(embedded_backdrop, 0, 0, (float)plat_width(), (float)plat_height(), 0xffffffffu, true);
+        if (dim < 255)
+            draw_rect(0, 0, (float)plat_width(), (float)plat_height(), argb_alpha(0xff000000u, 1.0f - dim / 255.0f));
+        return;
+    }
+#endif
     int w, h, fmt;
     size_t pitch;
     bool fresh;
+#if defined(STATION_VB) && defined(STATION_VR)
+    /* with PS VR2 on, the 3D is the headset's: the TV in 2D (Settings locks the 3D view meanwhile) */
+    host_vb_view(app.global.vr_enabled ? 0 /* STEREO_VIEW_2D */ : app.settings.vb_view, app.settings.vb_colour);
+#elif defined(STATION_VB)
+    host_vb_view(app.settings.vb_view, app.settings.vb_colour);
+#elif defined(STATION_STEREO)
+    /* the 3D games' view on the TV; with PS VR2 on, 2D (the 3D is the headset's) */
+    host_stereo_view(app.global.vr_enabled ? 0 : app.settings.vb_view);
+#endif
     const void *pixels = host_frame(&w, &h, &pitch, &fmt, &fresh);
     if (pixels && fresh)
         plat_upload_game(pixels, w, h, pitch, fmt, app.settings.upscale, app.settings.upscale_filter);
@@ -1730,7 +2086,9 @@ void app_draw_game(uint8_t dim)
     bezel_draw(&view, dim);
     if (app.screen == SCREEN_GAME)
     {
+#if !defined(STATION_STEREO) /* (StereoStation's: Gearsystem draws it into each eye's picture) */
         controls_draw_crosshair(&app.settings, gx, gy, gw, gh); /* the app draws it: every core, every style */
+#endif
         draw_timer();
     }
 }
@@ -2825,6 +3183,13 @@ static const char *menu_combo_hint(void)
                                         : "Hold {Touchpad} + {R3} to open the game menu.";
 }
 
+#if defined(STATION_EMBEDDED)
+void app_embedded_set(const char *path)
+{
+    str_copy(embedded_set, sizeof(embedded_set), path ? path : "");
+}
+#endif
+
 void app_start_game(int index, bool resume)
 {
     if (index < 0 || index >= app.library.count)
@@ -2833,6 +3198,24 @@ void app_start_game(int index, bool resume)
         return;
     app.md_bios_reload = false;
     const Game *g = &app.library.games[index];
+#if defined(STATION_EMBEDDED)
+    /* the host runs it: the shelf remembers it and hands it over (station_embedded_run) */
+    str_copy(embedded_path, sizeof(embedded_path), embedded_set[0] ? embedded_set : g->path);
+    embedded_set[0] = '\0';
+    embedded_picked = true;
+    app.global.last_game = index;
+    config_save(&app.global, app.paths.config);
+    {
+        GameStats *picked = stats_get(g->id);
+        if (picked)
+        {
+            picked->last_played = (int64_t)time(NULL);
+            stats_save();
+        }
+    }
+    SwanStationPS5_log("start: %s from %s, run by the host", shelf_game_title(g), g->path);
+    return;
+#endif
     char error[480], own[SwanStationPS5_PATH_MAX];
     app_game_config_path(own, sizeof(own), g);
     app.game_has_own = config_load_game(&app.settings, &app.global, own);
@@ -2844,6 +3227,10 @@ void app_start_game(int index, bool resume)
     app.play_seconds = 0;
     host_set_gun(controls_gun_for(g, &app.settings));
     host_set_special(controls_special_for(g, &app.settings));
+#if defined(STATION_MD) && defined(STATION_VR)
+    /* the Sega VR headset in port 2 for a game made for it, with PS VR2 on (Nuclear Rush: the only one known) */
+    host_set_segavr(app.global.vr_enabled && strstr(g->title, "Nuclear Rush") != NULL);
+#endif
     {
         const GameInfo *info = gamedb_get(g->serial);
         unsigned fixes = info && app.settings.game_fixes ? info->flags & GDB_FIXES : 0;
@@ -2962,6 +3349,9 @@ void app_start_bios(void)
     app.play_seconds = 0;
     host_set_gun(0);
     host_set_special(0);
+#if defined(STATION_MD) && defined(STATION_VR)
+    host_set_segavr(false);
+#endif
     host_set_fixes(0, NULL);
     static const char *const boot_regions[] = {"NTSC-U", "NTSC-J", "PAL"};
     const char *boot_region = boot_regions[app.global.bios_start >= 0 && app.global.bios_start < 3 ? app.global.bios_start : 0];
@@ -3361,7 +3751,7 @@ static void game_screen(PadState *pads)
     if (newly & BIT(BTN_SQUARE))
     {
         bool ok = play_screenshot();
-        app_toast(ok ? "Screenshot saved in " SwanStationPS5_DATA_ROOT "/screenshots" : "Could not save the screenshot");
+        app_toast(ok ? "Screenshot saved in " SwanStationPS5_DATA_ROOT "/" STATION_SCREENSHOTS : "Could not save the screenshot");
         sfx_play(ok ? SFX_SELECT : SFX_BACK);
     }
     if (newly & BIT(BTN_TRIANGLE))
@@ -3538,7 +3928,14 @@ static void game_screen(PadState *pads)
         runs = 0;
     /* Video sync: one core frame per refresh (every other refresh for BFI). */
     double sound_ratio = 1.0;
-    const bool fast_forward = fast && !ra_hardcore();
+#if defined(STATION_MD) && defined(STATION_VR)
+    /* Nuclear Rush's "Checking for head tracker": the Sega VR driver's own 5-second wait after resetting the headset,
+     * a busy loop with nothing on screen moving, run through fast */
+    const bool segavr_wait = host_segavr_waiting();
+#else
+    const bool segavr_wait = false;
+#endif
+    const bool fast_forward = (fast && !ra_hardcore()) || segavr_wait;
     bool optimal_active = false;
     bool bfi_active = false;
     {
@@ -3675,7 +4072,7 @@ static void game_screen(PadState *pads)
     }
     else if (fast_forward)
     {
-        runs = 4;
+        runs = segavr_wait ? 8 : 4;
         if (queued > per_frame * 3)
             plat_audio_clear(); /* keep up instead of queueing sound */
     }
@@ -3959,8 +4356,321 @@ static int stop_services(void *done)
 }
 #endif
 
+#if defined(STATION_VR)
+/* RedStation, with the PS VR2's screen fixed in the room: Options held for a second puts it in front of you again, as
+ * in the headset's own games. Held back while it's down, so the hold reaches nothing else; a shorter press reaches the
+ * game (Start) or the screen when it's let go, as a press of a few frames. Touchpad + Options (the game menu) is let
+ * through as it is. */
+static void vr_options_hold(PadState *pads)
+{
+    static uint64_t since[SwanStationPS5_MAX_PADS];
+    static bool done[SwanStationPS5_MAX_PADS];
+    static int pulse[SwanStationPS5_MAX_PADS];
+    const bool active = vr_state() == VR_ON && !app.global.vr_follow;
+    const uint64_t now = plat_ticks_us();
+    for (int i = 0; i < SwanStationPS5_MAX_PADS; ++i)
+    {
+        uint32_t *b = &pads[i].buttons;
+        const bool down = (*b & BIT(BTN_START)) != 0;
+        if (down && active && !(*b & BIT(BTN_MENU)) && (since[i] || !pulse[i]))
+        {
+            if (!since[i])
+                since[i] = now, done[i] = false;
+            if (!done[i] && now - since[i] >= 1000000)
+            {
+                done[i] = true;
+                vr_recentre();
+                app_toast("PS VR2: the screen is in front of you");
+                sfx_play(SFX_CLICK);
+            }
+            *b &= ~BIT(BTN_START);
+            continue;
+        }
+        if (since[i] && !down && !done[i])
+            pulse[i] = 6; /* a short press: let go, so it goes on now */
+        if (since[i] && down)
+        {
+            done[i] = true; /* the touchpad came down too (the game menu), or the headset went: Options as it is, and
+                             * nothing more when it's let go */
+            continue;
+        }
+        since[i] = 0;
+        if (pulse[i] > 0)
+        {
+            *b |= BIT(BTN_START);
+            --pulse[i];
+        }
+    }
+}
+#endif
+
+#if defined(STATION_EMBEDDED)
+bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
+                           size_t size)
+{
+    struct stat src, dst;
+    if (stat(from, &src) != 0)
+    {
+        snprintf(error, size, "not found: %s", from);
+        return false;
+    }
+    if (stat(to, &dst) == 0 && dst.st_size == src.st_size)
+        return true; /* copied before */
+    if (progress)
+        progress(0, (uint64_t)src.st_size, user); /* its size shows at once */
+    SwanStationPS5_log("embedded: copy %s (%lld bytes): opening", from, (long long)src.st_size);
+    const uint64_t copy_t0 = plat_ticks_us();
+    nfs_copy_through(true); /* (a big file's read-ahead thread kept Sega Rally 2's copy from starting) */
+    FILE *in = fopen(from, "rb");
+    if (!in)
+    {
+        nfs_copy_through(false);
+        snprintf(error, size, "can't read %s (%s)", from, strerror(errno));
+        return false;
+    }
+    char part[SwanStationPS5_PATH_MAX];
+    snprintf(part, sizeof(part), "%s.part", to);
+    FILE *out = fopen(part, "wb");
+    if (!out)
+    {
+        snprintf(error, size, "can't write %s (%s)", part, strerror(errno));
+        fclose(in);
+        return false;
+    }
+    const size_t chunk = 1u << 20;
+    uint8_t *buffer = malloc(chunk);
+    uint64_t done = 0, total = (uint64_t)src.st_size;
+    bool ok = buffer != NULL;
+    if (!ok)
+        snprintf(error, size, "no memory");
+    while (ok)
+    {
+        size_t got = fread(buffer, 1, chunk, in);
+        if (got == 0)
+        {
+            if (ferror(in))
+            {
+                snprintf(error, size, "reading %s failed", from);
+                ok = false;
+            }
+            break;
+        }
+        if (fwrite(buffer, 1, got, out) != got)
+        {
+            snprintf(error, size, "writing %s failed (%s)", part, strerror(errno));
+            ok = false;
+            break;
+        }
+        if (done == 0)
+            SwanStationPS5_log("embedded: copy %s: the first %zu bytes after %.1f s", from, got,
+                               (plat_ticks_us() - copy_t0) / 1e6);
+        done += got;
+        if (progress && !progress(done, total, user))
+        {
+            snprintf(error, size, "stopped");
+            ok = false;
+        }
+    }
+    free(buffer);
+    fclose(in);
+    nfs_copy_through(false);
+    if (fclose(out) != 0 && ok)
+    {
+        snprintf(error, size, "writing %s failed", part);
+        ok = false;
+    }
+    if (ok && done != total)
+    {
+        snprintf(error, size, "%s: %llu of %llu bytes read", from, (unsigned long long)done, (unsigned long long)total);
+        ok = false;
+    }
+    if (ok && rename(part, to) != 0)
+    {
+        snprintf(error, size, "can't rename %s (%s)", part, strerror(errno));
+        ok = false;
+    }
+    if (!ok)
+        remove(part);
+    SwanStationPS5_log("embedded: copy %s to %s: %s", from, to, ok ? "done" : error);
+    return ok;
+}
+
+static bool embedded_started;
+
+void station_embedded_look(EmbedLook *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (theme_current() < 0 || !theme.font_regular)
+        return;
+    const char *fonts[2] = {theme.font_regular, theme.font_bold};
+    char *dst[2] = {out->font_regular, out->font_bold};
+    for (int i = 0; i < 2; ++i)
+    {
+        if (fonts[i][0] == '/')
+            str_copy(dst[i], sizeof(out->font_regular), fonts[i]);
+        else
+            plat_asset_path(dst[i], sizeof(out->font_regular), fonts[i]);
+    }
+    out->pill = TH_PILL_A(0xf0);
+    out->text = TH_TEXT;
+    out->focus = TH_FOCUS;
+}
+
+int station_embedded_menu(const EmbedMenu *menu)
+{
+    if (!embedded_started || !menu)
+        return EMBED_MENU_RESUME;
+    /* the game the host runs: its file as the shelf knows it, else the shelf's file of the same name (a copy from an
+     * NFS share); no folder of games guessed at (any game in it would do) */
+    int index = -1;
+    for (int i = 0; menu->game_path && i < app.library.count && index < 0; ++i)
+        if (!strcmp(app.library.games[i].path, menu->game_path))
+            index = i;
+    if (index < 0 && menu->game_path && menu->game_path[0])
+    {
+        /* a copy of a game on an NFS share: the shelf's game of the same file */
+        const char *slash = strrchr(menu->game_path, '/');
+        const char *name = slash ? slash + 1 : menu->game_path;
+        for (int i = 0; i < app.library.count && index < 0; ++i)
+        {
+            const char *own = strrchr(app.library.games[i].path, '/');
+            if (strcmp(own ? own + 1 : app.library.games[i].path, name) == 0)
+                index = i;
+        }
+    }
+    /* else the last game played, for the menu alone: it could be another game (or another index once the shelf has
+     * been scanned again), so no picture is kept for it (embedded_screenshot) */
+    embedded_game_known = index >= 0;
+    if (index >= 0)
+        SwanStationPS5_log("embedded: %s is the shelf's %s", menu->game_path, app.library.games[index].path);
+    else
+    {
+        index = app.global.last_game;
+        SwanStationPS5_log("embedded: %s isn't on the shelf: no pictures are kept for it", menu->game_path ? menu->game_path : "");
+    }
+    if (index < 0 || index >= app.library.count)
+    {
+        SwanStationPS5_log("embedded: the in-game menu: %s isn't on the shelf", menu->game_path ? menu->game_path : "");
+        return EMBED_MENU_RESUME;
+    }
+    embedded_menu = menu;
+    embedded_screens_now = 0;
+    embedded_menu_result = EMBED_MENU_RESUME;
+    embedded_backdrop = menu->frame && menu->width > 0 && menu->height > 0
+                            ? plat_texture_create(menu->frame, menu->width, menu->height, true)
+                            : NULL;
+    app.game = &app.library.games[index];
+    app.game_index = index;
+    app.settings = app.global;
+    menu_open();
+    SwanStationPS5_log("embedded: the in-game menu over %s", shelf_game_title(app.game));
+    char unused[8];
+    station_embedded_run(unused, sizeof(unused));
+    const int result = embedded_menu_result;
+    plat_texture_free(embedded_backdrop);
+    embedded_backdrop = NULL;
+    embedded_menu = NULL;
+    app.game = NULL;
+    app.screen = SCREEN_LIBRARY;
+    app.settings = app.global;
+    SwanStationPS5_log("embedded: the in-game menu closed (%d)", result);
+    return result;
+}
+
+#if defined(STATION_EMBEDDED)
+/* What an older build kept in <root>/station, moved up into <root> (the shelf's data folder is Supermodel's own now):
+ * each file and folder that isn't there yet, a folder that is merged into it, under Supermodel's names for the
+ * folders it has too (screenshots, log, saves). Anything already there stays as it is, and so does its old copy. */
+static void move_merge(const char *from, const char *to)
+{
+    struct stat st;
+    if (stat(to, &st) != 0)
+    {
+        if (rename(from, to) != 0)
+            SwanStationPS5_log("data: could not move %s to %s (errno %d)", from, to, errno);
+        return;
+    }
+    if (!S_ISDIR(st.st_mode) || !path_is_dir(from))
+        return;
+    DIR *d = opendir(from);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        char a[SwanStationPS5_PATH_MAX], b[SwanStationPS5_PATH_MAX];
+        path_join(a, sizeof(a), from, e->d_name);
+        path_join(b, sizeof(b), to, e->d_name);
+        move_merge(a, b);
+    }
+    closedir(d);
+    rmdir(from); /* (only when all of it moved) */
+}
+
+static void embedded_move_old_data(const char *root)
+{
+    char old[SwanStationPS5_PATH_MAX];
+    path_join(old, sizeof(old), root, "station");
+    if (!path_is_dir(old))
+        return;
+    static const char *const renamed[][2] = {{"screenshots", STATION_SCREENSHOTS}, {"logs", "log"}, {"saves", "saves"},
+                                             {"states", "saves"}, {"bios", "cache"}, {"cheats", "cache"}};
+    DIR *d = opendir(old);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        const char *name = e->d_name;
+        for (size_t i = 0; i < sizeof(renamed) / sizeof(renamed[0]); ++i)
+            if (!strcmp(name, renamed[i][0]))
+                name = renamed[i][1];
+        char a[SwanStationPS5_PATH_MAX], b[SwanStationPS5_PATH_MAX];
+        path_join(a, sizeof(a), old, e->d_name);
+        path_join(b, sizeof(b), root, name);
+        move_merge(a, b);
+    }
+    closedir(d);
+    rmdir(old);
+}
+#endif
+
+int station_embedded_run(char *path, size_t size)
+{
+    int argc = 1;
+    char *argv[] = {(char *)SwanStationPS5_NAME, NULL};
+    embedded_picked = false;
+    if (embedded_started && embedded_menu)
+    {
+        /* the in-game menu (station_embedded_menu), over the host's paused game: silent (the host's game keeps the
+         * console's sound device) */
+        app.quit_requested = false;
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        embedded_fade_in = 0.0f;
+        nav_held_ignored = true;
+        goto resume;
+    }
+    if (embedded_started)
+    {
+        /* back from the host's game, or from its menu: the shelf as it was left */
+        plat_audio_open(UI_RATE);
+        plat_audio_clear();
+        app.quit_requested = false;
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        SwanStationPS5_log("embedded: back on the shelf");
+        embedded_fade_in = 1.0f;
+        nav_held_ignored = true;
+        goto resume;
+    }
+    embedded_started = true;
+#else
 int main(int argc, char **argv)
 {
+#endif
     for (int i = 1; i < argc; ++i)
     {
         if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc)
@@ -3973,11 +4683,27 @@ int main(int argc, char **argv)
     */
     char root[SwanStationPS5_PATH_MAX];
     plat_default_root(root, sizeof(root));
+#if defined(STATION_EMBEDDED)
+    embedded_move_old_data(root);
+#endif
     config_paths(&app.paths, root);
+#if defined(STATION_EMBEDDED)
+    str_copy(app.paths.games, sizeof(app.paths.games), embed_games_dir()); /* the host's ROM folder */
+#endif
 
+#if defined(STATION_VR)
+    /* RedStation: the PS VR2 system modules loaded before the storage is unlocked: after it, loading them fails
+     * (HLA-PSVR2's finding; the headset view then can't start) */
+    vr_preload();
+#endif
     /* Unlock before SDL starts any thread: the HEN changes this process's
      * credentials, which Porpoise did not survive with threads running. */
+#if defined(STATION_EMBEDDED)
+    app.sandboxed = false; /* the host unlocked the storage before its threads started */
+    snprintf(app.sandbox_reason, sizeof(app.sandbox_reason), "the host's");
+#else
     app.sandboxed = !plat_prepare_storage(app.sandbox_reason, sizeof(app.sandbox_reason));
+#endif
     /* An empty file called reset-settings, beside the settings file, asks for clean settings by hand: removed before
      * anything reads it (and the signed-in profile's once the profiles are known). */
     char reset_marker[SwanStationPS5_PATH_MAX];
@@ -3985,8 +4711,8 @@ int main(int argc, char **argv)
     const bool settings_reset = path_exists(reset_marker);
     if (settings_reset)
         remove(app.paths.config);
-    /* A new version after settings written by another: the first screen asks whether to start from its factory
-     * settings (the files of versions before 1.1.4 carry no version). */
+    /* A new version after settings written by another: the first screen says so, the settings kept (the files of
+     * versions before 1.1.4 carry no version). */
     char saved_version[32] = "";
     const bool version_changed =
         !settings_reset && path_exists(app.paths.config) &&
@@ -4066,6 +4792,14 @@ int main(int argc, char **argv)
                           app.paths.covers, app.paths.logs,   app.paths.cache};
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i)
         make_dirs(dirs[i]);
+#if defined(STATION_STEREO)
+    {
+        /* the arcade games' samples (MAME's sets, SubRoc-3D's), when they aren't beside the games */
+        char samples[SwanStationPS5_PATH_MAX];
+        path_join(samples, sizeof(samples), app.paths.root, "samples");
+        make_dirs(samples);
+    }
+#endif
     bios_use_legacy_dir();
     bios_choices_scan(app.paths.bios); /* before the settings are read: the BIOS options list the folder's files */
     char probe[SwanStationPS5_PATH_MAX];
@@ -4082,11 +4816,13 @@ int main(int argc, char **argv)
     char log_path[SwanStationPS5_PATH_MAX];
     path_join(log_path, sizeof(log_path), app.paths.logs, SwanStationPS5_NAME ".log");
     SwanStationPS5_log_open(log_path);
+#if !defined(STATION_EMBEDDED) /* the host's crash report and console */
     ps5_crash_install(log_path);
 #if defined(__PROSPERO__)
     /* the log's stderr lines go to klog: nc <PS5 IP> 3232 shows them live */
     extern int ps5_klog_capture_stderr(const char *prefix);
     ps5_klog_capture_stderr("");
+#endif
 #endif
     /* a second games folder on each extended storage, only when it is mounted */
     char found_drives[256];
@@ -4140,7 +4876,7 @@ int main(int argc, char **argv)
     }
     SwanStationPS5_log(SwanStationPS5_TITLE " %s starting, data root %s", SwanStationPS5_VERSION, app.paths.root);
     SwanStationPS5_log("screen: %s", plat_screen_info());
-#if defined(__PROSPERO__)
+#if defined(__PROSPERO__) && !defined(STATION_EMBEDDED)
     extern size_t ps5_heap_size_mb(void);
     SwanStationPS5_log("heap: %zu MB of address range%s", ps5_heap_size_mb(),
               ps5_heap_size_mb() ? "" : " (unavailable: using the system heap)");
@@ -4148,7 +4884,9 @@ int main(int argc, char **argv)
     SwanStationPS5_log(app.sandboxed ? "storage: sandboxed (%s)" : "storage: unlocked%s",
               app.sandboxed ? app.sandbox_reason : "");
     SwanStationPS5_log("storage probe before unlock: %s", plat_sandbox_probe());
+#if !defined(STATION_EMBEDDED)
     vk_probe(app.paths.root); /* v2: proves the Vulkan driver runs; logs only */
+#endif
     app.unlock_setting = !plat_unlock_disabled();
 
     if (!app.storage_error[0])
@@ -4169,6 +4907,11 @@ int main(int argc, char **argv)
         reset_question_open();
     }
     config_load(&app.global, app.paths.config);
+#if defined(STATION_EMBEDDED)
+    /* no NFS shares of the shelf's own: the host's, as it is set there */
+    if (!app.global.nfs_shares[0])
+        str_copy(app.global.nfs_shares, sizeof(app.global.nfs_shares), embed_nfs_share());
+#endif
     app.settings = app.global;
     screen_check_rate(); /* 120 Hz found (or gone) since the last start: a notice */
 #if defined(STATION_MD)
@@ -4186,6 +4929,9 @@ int main(int argc, char **argv)
             SwanStationPS5_log("nfs: %s", nfs_error);
     }
     i18n_set(app.global.language);
+#if defined(STATION_SUPERMODEL)
+    theme_scan_custom(app.paths.root); /* (those on the shares once they are up: below, after the mount) */
+#endif
     theme_apply(app.global.theme);
     stats_load(app.paths.user);
     state_save_init();
@@ -4220,7 +4966,25 @@ int main(int argc, char **argv)
             started_from_argument = app.screen == SCREEN_GAME;
         }
     }
+#if defined(STATION_SUPERMODEL)
+    /* Supermodel's few setup pages (theme, games, free play and the Screenshot how-to): once, then from Settings */
+    char setup_done[SwanStationPS5_PATH_MAX];
+    path_join(setup_done, sizeof(setup_done), app.paths.root, "setup-done");
+    (void)first_start;
+    const bool setup_due = !path_exists(setup_done) || app.global.setup_next_start;
+    if (setup_due && !app.storage_error[0])
+    {
+        FILE *done = fopen(setup_done, "w");
+        if (done)
+            fclose(done);
+    }
+    if (setup_due && !app.storage_error[0] && app.screen == SCREEN_LIBRARY)
+#elif defined(STATION_EMBEDDED)
+    (void)first_start; /* no setup: the host's settings and folders */
+    if (false)
+#else
     if ((first_start || app.global.setup_next_start) && app.screen == SCREEN_LIBRARY && !opened_by_daemon)
+#endif
     {
         if (app.global.setup_next_start)
         {
@@ -4234,6 +4998,9 @@ int main(int argc, char **argv)
     plat_notify("SwanStationPS5 ready");
     */
 
+#if defined(STATION_EMBEDDED)
+resume:;
+#endif
     bool quit = false;
     PadState pads[SwanStationPS5_MAX_PADS];
     uint64_t last = plat_ticks_us();
@@ -4241,6 +5008,15 @@ int main(int argc, char **argv)
     bool auto_update_tried = false;
     while (!quit)
     {
+#if defined(STATION_EMBEDDED)
+        /* a game for the host: the last frame (the shelf's black one, coverflow.c's start_black) stays on screen
+         * while the host loads it; the shelf isn't drawn again until the game is over */
+        if (embedded_picked)
+            break;
+        /* the in-game menu closed: back to the host's game */
+        if (embedded_menu && (app.screen == SCREEN_GAME || app.screen == SCREEN_LIBRARY))
+            break;
+#endif
         uint64_t now = plat_ticks_us();
         app.dt = (float)(now - last) / 1e6f;
         if (app.dt > 0.1f)
@@ -4263,6 +5039,9 @@ int main(int argc, char **argv)
         part_end(0, &part_t);
         const uint64_t p1_cpu = thread_cpu_us();
         plat_poll(pads, &quit);
+#if defined(STATION_VR)
+        vr_options_hold(pads);
+#endif
         {
             static uint64_t poll_worst_local;
             const uint64_t polled = plat_ticks_us() - part_t;
@@ -4279,7 +5058,7 @@ int main(int argc, char **argv)
         uint32_t pressed = nav_pressed(pads);
         disc_auto_frame();
         const uint64_t p1_disc = plat_ticks_us();
-        if (!question_input(&pressed) && !sbi_check_input(&pressed) && !disc_ask_input(&pressed) && !play_input(&pressed) && !import_input(&pressed))
+        if (!confirm_input(&pressed) && !question_input(&pressed) && !sbi_check_input(&pressed) && !disc_ask_input(&pressed) && !play_input(&pressed) && !import_input(&pressed))
             message_box_input(&pressed);
         const uint64_t p1_menus = plat_ticks_us();
         /* the shelf and settings paint a full-screen backdrop: no clear needed */
@@ -4334,7 +5113,45 @@ int main(int argc, char **argv)
             plat_want_fps_limit(0.0);
 #endif
         const bool part_game = app.screen == SCREEN_GAME;
-#if defined(STATION_TEST_CORE)
+#if defined(STATION_VR)
+        /* RedStation: the headset's settings to its thread (src/platform/vr/vr.cpp), and a word when the game goes into
+         * the headset or comes out of it */
+        {
+            /* the game in 3D while it's on screen; anything else (the shelf, Settings, the game menu over the game) the
+             * TV's picture, mirrored into the headset flat (vk_mirror.inc) */
+            const bool interface = app.screen != SCREEN_GAME;
+            vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour,
+                         interface, app.global.vr_follow);
+            vkp_mirror_want(interface && vr_state() == VR_ON);
+            vkp_mirror_stereo(app.global.vr_shelf3d); /* (only where nothing but the interface is on the screen) */
+            static VrState told = VR_OFF;
+            const VrState now = vr_state();
+#if defined(STATION_STEREO)
+            host_set_vr(now == VR_ON); /* StereoStation: the eyes to the headset while it's on */
+#endif
+#if defined(STATION_MD)
+            /* MegaStation: the game's frames to the headset while it's on; and where the head points, to the Sega VR
+             * headset (Nuclear Rush) */
+            host_set_vr(now == VR_ON);
+            {
+                float right, up;
+                if (host_segavr() && vr_head(&right, &up))
+                    host_segavr_head(right, up);
+            }
+#endif
+            if (now != told)
+            {
+                if (now == VR_ON)
+                    app_toast("PS VR2: the game is in the headset");
+                else if (told == VR_ON && now == VR_LOOKING)
+                    app_toast("PS VR2: headset switched off, the game is on the TV");
+                else if (now == VR_UNSUPPORTED)
+                    app_toast_for("PS VR2: this console's firmware isn't supported yet, so the game stays on the TV", 6.0f);
+                told = now;
+            }
+        }
+#endif
+#if defined(STATION_TEST_CORE) && !defined(STATION_EMBEDDED)
         /* StubStation: what it is, the first time the shelf shows (Settings > About > Startup notice) */
         static bool test_told;
         if (!test_told && app.screen == SCREEN_LIBRARY)
@@ -4525,6 +5342,12 @@ int main(int argc, char **argv)
         rescan_async_poll();
         if (nfs_mount_finished() && !app.game)
         {
+#if defined(STATION_SUPERMODEL)
+            /* the shares' own themes, now they are up: the one chosen may be one of them */
+            theme_scan_custom(app.paths.root);
+            if (app.global.theme >= THEME_COUNT)
+                theme_apply(app.global.theme < theme_count() ? app.global.theme : THEME_DEFAULT);
+#endif
             nfs_rescan_from_mount = true;
             app_rescan();
             nfs_rescan_from_mount = false;
@@ -4583,14 +5406,43 @@ int main(int argc, char **argv)
         disc_ask_draw();
         message_box_draw();
         question_draw();
+        confirm_draw();
         toast_render();
         draw_speed_icon();
+#if defined(STATION_EMBEDDED)
+        /* the in-game menu just closed: the game's picture, not a black frame, until the host draws again */
+        if (embedded_menu && app.screen == SCREEN_GAME)
+            app_draw_game(255);
+        /* back from the host's game: the shelf fades in from the black it left on */
+        if (embedded_fade_in > 0.0f)
+        {
+            draw_rect(0, 0, (float)plat_width(), (float)plat_height(), argb_alpha(0xff000000u, embedded_fade_in));
+            embedded_fade_in = fmaxf(embedded_fade_in - app.dt / 0.4f, 0.0f);
+        }
+#endif
         plat_end_frame();
         part_end(4, &part_t);
         if (!part_game)
             memset(part_worst, 0, sizeof(part_worst)); /* a game's frames only */
     }
 
+#if defined(STATION_EMBEDDED)
+    /* back to the host: a game to run, or the player left; everything stays for the next call */
+    config_save(&app.global, app.paths.config);
+    if (!embedded_menu)
+        plat_audio_close();
+    SwanStationPS5_log_flush();
+    if (embedded_menu)
+        return embedded_menu_result;
+    if (embedded_picked)
+    {
+        str_copy(path, size, embedded_path);
+        SwanStationPS5_log("embedded: %s for the host", embedded_path);
+        return 1;
+    }
+    SwanStationPS5_log("embedded: back to the host's menu");
+    return 0;
+#endif
     /* Only the desktop build gets here; the PS5 shell closes the title. */
     ps5_crash_step("shutdown");
     SwanStationPS5_log("shutdown: leaving the main loop");
@@ -4598,6 +5450,9 @@ int main(int argc, char **argv)
         app_stop_game();
     state_save_shutdown();
     config_save(&app.global, app.paths.config);
+#if defined(STATION_VR)
+    vr_shutdown(); /* the headset's session closed (VR mode off) before the title goes */
+#endif
     stats_shutdown();
     SwanStationPS5_log("shutdown: settings and stats saved");
 #if !defined(__PROSPERO__)

@@ -50,12 +50,33 @@ MegaStation is built to play games as the consoles do:
   32X discs. The shelf's tabs sort them: USA, Europe, Japan, Cart, Disc, 32X, 32X Disc and Multi-disc.
 - **Controllers**: the six-button pad, and Sega's Menacer and Konami's Justifier light guns, aimed by pointing the
   DualSense, with a crosshair. Each gun goes to the games made for it by itself.
+- **PS VR2** (Settings > PS VR2): the game on a big screen in the headset, fixed in the room, and the shelf in 3D.
+  *Nuclear Rush*, made in 1993 for Sega's unreleased VR headset, plays as it was meant to: in 3D, looking where you turn
+  your head (see *Sega VR: Nuclear Rush*).
 - **Multi-disc games** as one game, with discs changed from the game menu.
 - **Saves**: each cartridge's battery save, and the Sega CD's backup RAM for each region. The Saves screen lists them,
   exports and imports them, and deletes them.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
-- In English, French, Portuguese, Spanish and Japanese.
+- In English, French, Brazilian Portuguese, Spanish and Japanese.
+
+## What's new
+
+The interface's latest round of improvements, shared by every Station app:
+
+- **Brazilian Portuguese** throughout: the Portuguese translation is Português (Brasil), every line reread (tela,
+  console, arquivo, controle, salvar).
+- **After an update**, a notice gives the new version and says your settings were kept; *Reset to Factory Settings* is
+  in Settings > System, asked first. The game menu's *Reset* asks first too, so a stray press doesn't lose your
+  progress.
+- **The shelf's tabs**: the chosen tab says how many games it holds, whichever tab it is.
+- **Settings from your phone**: a page at a time, each ending with Continue and the last with Done; the keyboard stays
+  open while you type, and a new NFS share starts with your last one's server and folder.
+- **Drives' free space** shows on consoles where it read nothing before: it's read again through the system's own file
+  calls, and never guessed.
+- **Settings > Library**: Background and Sort by sit with Theme, in the Shelf group at the top.
+- **One interface for every app**: this app's interface is the one every Station app shares, also used as the shelf of a
+  Supermodel (Sega Model 3) port in progress, so every app gets the same fixes.
 
 ## Also in the app
 
@@ -63,12 +84,13 @@ MegaStation is built to play games as the consoles do:
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
 - **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc and cartridge scans already
   scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded
-  (Settings > Library > Use scraped art beside games).
+  (Settings > Library > Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Zipped cartridges and BIOS packs**: a zipped cartridge plays as it is, and a zip in the BIOS folder counts as the
   files in it.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: MegaStation's own four (Genesis, from the Genesis boxes; Mega Drive, from the European boxes; Sega
   CD and 32X) and Arcade, Bubblegum, Midnight and Terminal, each with its own colours, fonts and shelf.
 
@@ -112,7 +134,7 @@ is still used, after the known ones, by the region its header gives.
 
 ## Getting started
 
-1. **Download** `MegaStation-PS5-v<version>.zip` (for example `MegaStation-PS5-v1.0.0.zip`) from the
+1. **Download** `MegaStation-PS5-v<version>.zip` (for example `MegaStation-PS5-v1.1.0.zip`) from the
    [latest release](../../releases/latest) and extract it: it holds the `PPSA98645` folder.
 2. **Install the app**: copy the `PPSA98645` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
@@ -132,6 +154,7 @@ is still used, after the known ones, by the region its header gives.
    /data/MegaStation/games/Snatcher (USA).chd
    ```
 7. **Restart MegaStation.** Covers download, then the shelf opens with your games.
+   Better still: scrape your games with Skraper for their real box art (*Covers: scrape your games with Skraper*, below).
 
 ### Folders
 
@@ -151,6 +174,61 @@ is still used, after the known ones, by the region its header gives.
 
 Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) an `md/` or
 `MegaStation/` folder (Settings > System > Games folder on drives), and the NFS shares of Settings > System > NFS shares.
+
+## Covers: scrape your games with Skraper
+
+Your games look their best with real box art, so if you can, scrape them with [Skraper](https://www.skraper.net/) (art
+from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media` folder beside your games: in the games'
+folder, or the one above it. MegaStation uses it before anything it downloads, with downloads off too, from the console,
+a drive or an NFS share (Settings > Library > Use scraped art beside games, on by default). Select these media in
+Skraper (shown here for OutRun). Skraper's folder names don't always say what they hold, so the table below gives the
+folder each one is saved in and where MegaStation uses it.
+
+<p align="center">
+  <img src="docs/screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+Set Skraper's image size to fit 1920×1080, keeping the ratio. Big box scans then come down to 1080 pixels high, the
+most MegaStation uses, and smaller pictures stay as they are on ScreenScraper (they are never enlarged).
+
+<p align="center">
+  <img src="docs/screenshots/skraper-resize.png" width="63%" alt="Skraper's image size: Resize width to 1920, Resize height to 1080, Keep image ratio">
+</p>
+
+| In Skraper | Folder in `media` | What's in it | Where it shows |
+|---|---|---|---|
+| Box 2D | `box2dfront` (or `covers`), or `images` in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | box fronts | the front of each case on the shelf |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
+| Support | `support` | **cartridge and disc scans** | the cartridge or disc that comes out of the case when a game starts |
+| Screenshot | `screenshot` | gameplay screenshots | a game's details |
+| Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on.
+
+## Sega VR: Nuclear Rush
+
+Sega announced a VR headset for the Genesis in 1993 and never released it. *Nuclear Rush*, one of the games made for
+it, was released as a prototype in 2020 by the Video Game History Foundation and Gaming Alexandria, from source code its
+developer Kenneth Hurley kept. MegaStation emulates the headset, so with a PS VR2 the game is in 3D and turning your head
+looks around, as it was meant to be played.
+
+1. Get the game from [Rich Whitehouse's release](https://github.com/DickBlackshack/SegaVR-NuclearRush/releases) and put
+   it in your games folder. The zip holds two builds: unzip it, so each is a game of its own on the shelf. *Sync Fix*
+   keeps the eyes in step and is likely the more comfortable.
+2. Turn on Settings > PS VR2 > Use PS VR2, put the headset on, and start the game. The game finds the headset by itself
+   ("HEAD TRACKER FOUND"); started with PS VR2 off, it plays in 2D on the TV, with a controller. Sega's driver waits
+   about 6 seconds while it checks for the headset ("Checking for head tracker... please wait"); MegaStation runs
+   through that wait fast, so it takes under a second.
+3. Straight ahead is where the screen is: hold Options for a second to bring the screen, and straight ahead, to where
+   you face.
+4. If the background looks doubled, open the game menu and move Settings > PS VR2 > Eye alignment: it moves the two
+   eyes' pictures apart (+) or together (−), a pixel at a time, until the background lines up.
+
+The game runs at 15 frames a second in 3D, as it did on the Genesis, and the screen stays fixed in the room, so moving
+your head doesn't move the picture. Take a break if it's uncomfortable.
 
 ## Controls
 
@@ -180,6 +258,9 @@ touchpad + R3, L3 + R3 or Options + touchpad.
   crosshair (its style, colour and size), adaptive triggers, the left stick as a D-pad.
 - **Settings > Library**: the case style (jewel cases, DVD cases, or by cover), the disc and cartridge animations.
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
+- **Settings > System > Reset to Factory Settings**: every setting back to how it was when MegaStation was installed,
+  and every game's own settings removed (your games, saves and save states stay). It asks first. After an update
+  your settings are kept; this is the way back if something goes wrong.
 
 ## Known limitations
 
@@ -187,7 +268,6 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 - No RetroAchievements, cheats, rewind or run-ahead yet.
 - Save states belong to the BlastEm version that made them: states from another MegaStation version may not load.
   Saves (battery saves and backup RAM) always carry over.
-- Surgical Strike (Brazil), a Sega CD 32X disc, doesn't start: it runs in no emulator yet.
 
 ## Building from source
 
@@ -212,6 +292,16 @@ game.chd` for a Sega CD disc).
 - **[BlastEm](https://www.retrodev.com/blastem/)**, the Mega Drive / Genesis, Sega CD and 32X emulator: Michael Pavone;
   its libretro core from [libretro/blastem](https://github.com/libretro/blastem).
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
+- **Sega VR**: the headset emulated from Sega of America's own driver, in *Nuclear Rush*'s source as
+  [Kenneth Hurley](https://github.com/OldSkoolCode/Sega-Nuclear-Rush) released it, and Rich Whitehouse's
+  [account of the headset](https://www.richwhitehouse.com/index.php?postid=76) and
+  [buildable Nuclear Rush](https://github.com/DickBlackshack/SegaVR-NuclearRush); the prototype released by the
+  [Video Game History Foundation](https://gamehistory.org/segavr/) and Gaming Alexandria.
+- **PS VR2**: the headset library, hmd2, from [Photo Splat VR](https://github.com/Papyszoo/photo-splat-vr) by Papyszoo.
+  In it: the headset's setup and frame submission from [PS5VR](https://github.com/theghostonline/PS5VR) (Husam Osman);
+  the frame pacing from [HLA-PSVR2](https://theghostonline.dev/theghostonline/HLA-PSVR2) (theghostonline); and the eye
+  buffers' tiled memory layout from [ps5-vulkan](https://github.com/mpereiraesaa/ps5-vulkan)'s CPU renderer
+  (mpereiraesaa), which MegaStation's own eye drawing uses too.
 - Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
   bezels from [The Bezel Project](https://github.com/thebezelproject).
 - Everything else, with its licence: [`systems/md/THIRD-PARTY.txt`](systems/md/THIRD-PARTY.txt).

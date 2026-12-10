@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The theme fonts of MegaStation, CycleStation, and TurboStation's titles: fixed weights (and widths) cut from Google
-Fonts' variable fonts, subset to the Latin characters the other theme fonts have (as tools/make-turbostation-fonts.py
-does), written to systems/<system>/assets/fonts (copied over assets/fonts when that system builds) with their licences.
+"""The theme fonts of MegaStation, CycleStation, RedStation and StereoStation, and TurboStation's titles: fixed weights
+(and widths) cut from Google Fonts' variable fonts, subset to the Latin characters the other theme fonts have (as
+tools/make-turbostation-fonts.py does), written to systems/<system>/assets/fonts (copied over assets/fonts when that system builds) with their licences.
 
   MegaStation (md)
     Genesis      Exo 2 Medium and ExtraBold                SIL Open Font License 1.1
@@ -13,6 +13,16 @@ does), written to systems/<system>/assets/fonts (copied over assets/fonts when t
     Super Famicom   Nunito Medium and ExtraBold            SIL Open Font License 1.1
     Mode 7          Lexend Regular and Bold                SIL Open Font License 1.1
     Satellaview     Barlow Medium and Bold                 SIL Open Font License 1.1
+  RedStation (vb)
+    Virtual Boy     Chakra Petch Medium and Bold           SIL Open Font License 1.1
+    Booklet         Sora Regular and Bold                  SIL Open Font License 1.1
+    Mirror Scan     Oxanium Medium and Bold                SIL Open Font License 1.1
+    Tripod          Red Hat Display Medium and Bold        SIL Open Font License 1.1
+  StereoStation (stereo)
+    Stereo          Space Grotesk Medium and Bold          SIL Open Font License 1.1
+    Anaglyph        Outfit Regular and SemiBold            SIL Open Font License 1.1
+    SegaScope       Tomorrow Medium and SemiBold           SIL Open Font License 1.1
+    Famicom 3D      Jura SemiBold and Bold                 SIL Open Font License 1.1
   TurboStation (pce)
     TurboGrafx's titles: Archivo ExtraBold, narrowed (Archivo Black, its first, ran too wide)
 
@@ -21,7 +31,7 @@ OFL keeps the original names for the originals. The sources come from github.com
 ~/.cache/station-fonts the first time), or a folder of them
 (with each licence as OFL-<google folder>.txt): --from <folder>.
 
-  python3 tools/make-station-fonts.py --system md        (snes, pce)
+  python3 tools/make-station-fonts.py --system md        (snes, vb, stereo, pce)
 
 SPDX-License-Identifier: GPL-3.0-or-later
 """
@@ -59,11 +69,33 @@ FONTS = {
         ("SatellaSans-500.ttf", "CycleStation Satellaview", ("barlow", "Barlow-Medium.ttf"), None),
         ("SatellaSans-700.ttf", "CycleStation Satellaview", ("barlow", "Barlow-Bold.ttf"), None),
     ],
+    "vb": [
+        ("VirtualBoySans-500.ttf", "RedStation Virtual Boy", ("chakrapetch", "ChakraPetch-Medium.ttf"), None),
+        ("VirtualBoySans-700.ttf", "RedStation Virtual Boy", ("chakrapetch", "ChakraPetch-Bold.ttf"), None),
+        ("BookletSans-400.ttf", "RedStation Booklet", ("sora", "Sora[wght].ttf"), {"wght": 400}),
+        ("BookletSans-700.ttf", "RedStation Booklet", ("sora", "Sora[wght].ttf"), {"wght": 700}),
+        ("MirrorScanSans-500.ttf", "RedStation Mirror Scan", ("oxanium", "Oxanium[wght].ttf"), {"wght": 500}),
+        ("MirrorScanSans-700.ttf", "RedStation Mirror Scan", ("oxanium", "Oxanium[wght].ttf"), {"wght": 700}),
+        ("TripodSans-500.ttf", "RedStation Tripod", ("redhatdisplay", "RedHatDisplay[wght].ttf"), {"wght": 500}),
+        ("TripodSans-700.ttf", "RedStation Tripod", ("redhatdisplay", "RedHatDisplay[wght].ttf"), {"wght": 700}),
+    ],
+    "stereo": [
+        ("StereoSans-500.ttf", "StereoStation Stereo", ("spacegrotesk", "SpaceGrotesk[wght].ttf"), {"wght": 500}),
+        ("StereoSans-700.ttf", "StereoStation Stereo", ("spacegrotesk", "SpaceGrotesk[wght].ttf"), {"wght": 700}),
+        ("AnaglyphSans-400.ttf", "StereoStation Anaglyph", ("outfit", "Outfit[wght].ttf"), {"wght": 400}),
+        ("AnaglyphSans-600.ttf", "StereoStation Anaglyph", ("outfit", "Outfit[wght].ttf"), {"wght": 600}),
+        ("SegaScopeSans-500.ttf", "StereoStation SegaScope", ("tomorrow", "Tomorrow-Medium.ttf"), None),
+        ("SegaScopeSans-600.ttf", "StereoStation SegaScope", ("tomorrow", "Tomorrow-SemiBold.ttf"), None),
+        ("Famicom3dSans-600.ttf", "StereoStation Famicom 3D", ("jura", "Jura[wght].ttf"), {"wght": 600}),
+        ("Famicom3dSans-700.ttf", "StereoStation Famicom 3D", ("jura", "Jura[wght].ttf"), {"wght": 700}),
+    ],
     "pce": [
         ("TurboTitle-800.ttf", "TurboStation Title", ("archivo", "Archivo[wdth,wght].ttf"), {"wght": 800, "wdth": 88}),
     ],
 }
 LICENCE_FILE = {"md": "LICENSE-megastation-fonts.txt", "snes": "LICENSE-cyclestation-fonts.txt",
+                "vb": "LICENSE-redstation-fonts.txt",
+                "stereo": "LICENSE-stereostation-fonts.txt",
                 "pce": "LICENSE-turbostation-title-font.txt"}
 
 

@@ -138,6 +138,18 @@ PlatTexture *plat_texture_create(const uint8_t *rgba, int width, int height, boo
 PlatTexture *plat_texture_create_mips(const uint8_t *rgba, int width, int height);
 void plat_texture_free(PlatTexture *texture);
 void plat_texture_size(const PlatTexture *texture, int *width, int *height);
+/* The PS VR2 headset's 3D shelf (RedStation): plat_draw_eyes is true when this frame's interface is also drawn from
+ * each eye; then what's drawn after plat_draw_view(PLAT_VIEW_TV / _LEFT / _RIGHT) is seen by the TV alone or by that
+ * eye alone, until plat_draw_view(PLAT_VIEW_ALL). Elsewhere: false, and everything is seen by everyone. */
+enum
+{
+    PLAT_VIEW_ALL,
+    PLAT_VIEW_TV,
+    PLAT_VIEW_LEFT,
+    PLAT_VIEW_RIGHT
+};
+bool plat_draw_eyes(void);
+void plat_draw_view(int view);
 /* texture may be NULL for flat-coloured geometry. indices may be NULL for a plain triangle list. */
 void plat_draw_mesh(PlatTexture *texture, const PlatVertex *vertices, int vertex_count,
                     const int *indices, int index_count);

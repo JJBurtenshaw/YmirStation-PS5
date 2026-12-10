@@ -48,7 +48,7 @@ game's file name:
 | Covers | `media/box2dfront`, `media/covers` | `covers` | `Named_Boxarts` |
 | Gameplay screenshots | `media/screenshot`, `media/screenshots` | `screenshots` | `Named_Snaps` |
 | Title screens | `media/sstitle`, `media/titlescreens` | `titlescreens` | `Named_Titles` |
-| Disc and cartridge scans, shown as the disc or cartridge that comes out of the case (else the drawn one) | `media/support` | `physicalmedia` | |
+| Disc and cartridge scans, shown as the disc or cartridge that comes out of the case (else the drawn one) | `media/support` (Skraper's name for them) | `physicalmedia` | |
 
 **Box backs and spines** (Settings > Library > Box backs, Spines, on by default): when the selected game has its own
 box back (Skraper's `media/box2dback` or `media/boxes`, ES-DE's `backcovers`), L3, on the shelf or in its details,
@@ -68,6 +68,31 @@ Skraper's own folder names are read too: title screens in `media/screenshottitle
 `media/mix` folder sits beside it (Skraper's Recalbox layout, the mix kept apart). Without one, `media/images` is left
 alone: Skraper's RetroPie default makes it a mix of cover, screenshot and logo. The older single folder
 (`images/<game>-thumb.png`) works for covers too.
+
+Skraper's folder names don't always say what they hold. Each one, as it is in a scraped library, the media that fills
+it in Skraper, and where the apps use it:
+
+<p align="center">
+  <img src="screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+Set Skraper's image size to fit 1920×1080, keeping the ratio. Big box scans then come down to 1080 pixels high, the
+most the apps use, and smaller pictures stay as they are on ScreenScraper (they are never enlarged).
+
+<p align="center">
+  <img src="screenshots/skraper-resize.png" width="63%" alt="Skraper's image size: Resize width to 1920, Resize height to 1080, Keep image ratio">
+</p>
+
+| In Skraper | Folder in `media` | What's in it | Where it shows |
+|---|---|---|---|
+| Box 2D | `box2dfront` (or `covers`), or `images` in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | box fronts | the front of each case or box on the shelf |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs, sides and tops | L3 turns a case round to its back; the side down its spine, the top on a box's top end |
+| Support | `support` | **cartridge and disc scans** | the cartridge or disc that comes out of the case when a game starts |
+| Screenshot | `screenshot` | gameplay screenshots | a game's details |
+| Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name |
+
+The apps look their best with real box art, so the READMEs recommend scraping with Skraper (ScreenScraper's art).
 
 They come before anything downloaded, and work with downloads off; a cover picked on the shelf, or an image named like
 the game next to it, still comes first. A copy sized for the screen (covers up to 1080 pixels high, the interface's own

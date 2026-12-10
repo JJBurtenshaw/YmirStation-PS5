@@ -22,14 +22,31 @@
  *   STATION_STUB    StubStation: a built-in test core, the starting point of a new system (profiles/stub.h,
  *                   docs/STATION.md)
  * SwanStationPS5_STATION is set for every one of them: what they share and SwanStationPS5's PlayStation app doesn't. */
+/* RC=N (make RC=2): a release candidate, its version "X.Y.Z-rc2". The updater counts a release as newer than its own
+ * candidates (src/update.c), so a console running one is offered the release once it's published. */
+#define STATION_STR_(x) #x
+#define STATION_STR(x) STATION_STR_(x)
+#if defined(STATION_RC)
+#define STATION_RC_SUFFIX "-rc" STATION_STR(STATION_RC)
+#elif defined(STATION_BETA) /* BETA=N (make BETA=1): a beta, "X.Y.Z-beta1", counted as the updater counts a candidate */
+#define STATION_RC_SUFFIX "-beta" STATION_STR(STATION_BETA)
+#else
+#define STATION_RC_SUFFIX ""
+#endif
 #if defined(STATION_SYSTEM_PCE)
 #include "profiles/pce.h"
 #elif defined(STATION_SYSTEM_STUB)
 #include "profiles/stub.h"
+#elif defined(STATION_SYSTEM_SUPERMODEL)
+#include "profiles/supermodel.h"
 #elif defined(STATION_SYSTEM_MD)
 #include "profiles/md.h"
 #elif defined(STATION_SYSTEM_SNES)
 #include "profiles/snes.h"
+#elif defined(STATION_SYSTEM_VB)
+#include "profiles/vb.h"
+#elif defined(STATION_SYSTEM_STEREO)
+#include "profiles/stereo.h"
 /* NEW-STATION: tools/new-station.py adds a new system's profile here */
 #else
 #include "profiles/saturn.h"
@@ -244,6 +261,21 @@ typedef struct
                              * 3 the Justifier */
     int md_gun;             /* MegaStation: a light gun in port 2, aimed the same way: 0 Automatic, 1 the Menacer, 2 none,
                              * 3 the Justifier */
+    int vb_view;            /* RedStation: the TV's 3D view (src/core/stereo.h, StereoView): 0 one eye, 1 red/cyan, 2 red/blue,
+                             * 3 a 3D TV's side by side, 4 cross-eyed */
+    int stereo_shift;       /* StereoStation: the eyes' pictures moved apart (+) or together (-), in pixels: a game's
+                             * layers lined up (src/core/stereo_rgb.c) */
+    bool fds_fast_load;     /* StereoStation: the Disk System's loading and disk changes run fast (Mesen's 10x) */
+    int vb_colour;          /* RedStation: the LEDs' colour on the TV (STEREO_COLOURS): 0 red, 1 white, 2 green, 3 amber, 4 blue */
+    int vb_right_dpad;      /* RedStation: the Virtual Boy's right D-pad: 0 the right stick, 1 the face buttons */
+    int vb_ab;              /* with the face buttons: A/B/L/R on 0 R2/L2/L1/R1, 1 R1/L1/L2/R2, 2 R1/R2/L1/L2 */
+    bool vr_enabled;        /* Settings > PS VR2 (STATION_VR_UI): the game in a PS VR2 headset when one is on */
+    int vr_size;            /* its screen's width: 0 small, 1 medium, 2 large, 3 huge (src/platform/vr/vr.cpp) */
+    int vr_distance;        /* its screen's distance: 0 near (1 m), 1 middle (2 m), 2 far (4 m) */
+    bool vr_follow;         /* the screen moves with the head; off (the default): fixed in the room (Options held
+                             * puts it in front again) */
+    bool vr_shelf3d;        /* the shelf's cases in 3D in the headset (each eye's view of them); on by default */
+    bool vr_theme_bg;       /* the headset's shelf on the theme's background; off (the default): on black */
     bool negcon;          /* racing games that take a NeGcon: analog gas and brake on R2 / L2 */
     bool touch_mouse;     /* mouse games: the touchpad moves the pointer */
     int run_ahead;        /* 0 off, 1 to 10 frames less input lag */
@@ -280,6 +312,10 @@ enum CoverStyle
     /* COVER_BOX3D,    pre-rendered 3D jewel case (no longer used) */
     COVER_STYLE_COUNT
 };
+
+#ifndef STATION_SCREENSHOTS
+#define STATION_SCREENSHOTS "screenshots" /* below the root */
+#endif
 
 /* Data layout below the SwanStationPS5 root (default SwanStationPS5_DATA_ROOT on PS5). */
 typedef struct

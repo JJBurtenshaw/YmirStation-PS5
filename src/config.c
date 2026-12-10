@@ -19,6 +19,7 @@ void config_defaults(Settings *s)
     s->smooth = false; /* sharp pixels; "Smooth final scaling" is opt-in */
     s->internal_res = 9; /* 9x (4K) */
     s->cd_speed = 1;
+    s->fds_fast_load = true;
     s->nfs_timeout = 2;
     s->nfs_whole_disc = true;
     s->nfs_disc_copies = 0;
@@ -48,7 +49,11 @@ void config_defaults(Settings *s)
     s->cover_download = true;
     s->local_art = true;
     s->test_notice = true;
+#if defined(STATION_STEREO)
+    s->art_logos = true; /* StereoStation: on, the game's logo beside its name (its few games, each with its logo) */
+#else
     s->art_logos = false; /* off: just the name (on: the game's logo beside it, when it has one) */
+#endif
     s->art_backs = true;  /* on: the game's own back or spine when it has one, the app's otherwise */
     s->art_spines = true;
     s->ui_sound = 0;  /* Soft */
@@ -81,6 +86,9 @@ void config_defaults(Settings *s)
     s->game_fixes = true;
     s->disc_animation = true;
     s->cart_animation = true;
+    s->vr_size = 1;     /* PS VR2: a medium screen */
+    s->vr_distance = 1; /* at a middle distance */
+    s->vr_shelf3d = true; /* the shelf in 3D in it */
     s->jewel_cases = true;
     s->case_lighting = true;
     s->disc_ask = true;
@@ -200,7 +208,11 @@ static bool config_apply(Settings *s, const char *path)
         else if (strcmp(key, "upscale_filter") == 0)
             s->upscale_filter = atoi(value) % UPSCALE_FILTER_COUNT;
         else if (strcmp(key, "cover_style") == 0)
+#if defined(STATION_SUPERMODEL)
+            s->cover_style = atoi(value) & 3; /* Supermodel's shelf: the art shown (flyer, logo, cabinet, title) */
+#else
             s->cover_style = atoi(value) % COVER_STYLE_COUNT;
+#endif
         else if (strcmp(key, "cover_download") == 0)
             s->cover_download = as_bool(value);
         else if (strcmp(key, "local_art") == 0)
@@ -247,7 +259,11 @@ static bool config_apply(Settings *s, const char *path)
         else if (strcmp(key, "theme") == 0)
         {
             int theme = atoi(value); /* a number that is not a theme (an older or newer file) leaves the default */
+#if defined(STATION_SUPERMODEL)
+            if (theme >= 0 && theme < THEME_MAX) /* (a custom theme's: kept, its file read once the shares are up) */
+#else
             if (theme >= 0 && theme < THEME_COUNT)
+#endif
                 s->theme = theme;
         }
         else if (strcmp(key, "hd_textures") == 0)
@@ -433,6 +449,30 @@ static bool config_apply(Settings *s, const char *path)
             s->snes_scope = clamp_int(atoi(value), 0, 3);
         else if (strcmp(key, "md_gun") == 0)
             s->md_gun = clamp_int(atoi(value), 0, 3);
+        else if (strcmp(key, "vb_view") == 0)
+            s->vb_view = clamp_int(atoi(value), 0, 4);
+        else if (strcmp(key, "stereo_shift") == 0)
+            s->stereo_shift = clamp_int(atoi(value), -24, 24);
+        else if (strcmp(key, "fds_fast_load") == 0)
+            s->fds_fast_load = as_bool(value);
+        else if (strcmp(key, "vb_colour") == 0)
+            s->vb_colour = clamp_int(atoi(value), 0, 4);
+        else if (strcmp(key, "vb_right_dpad") == 0)
+            s->vb_right_dpad = clamp_int(atoi(value), 0, 1);
+        else if (strcmp(key, "vb_ab") == 0)
+            s->vb_ab = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "vr_enabled") == 0)
+            s->vr_enabled = as_bool(value);
+        else if (strcmp(key, "vr_size") == 0)
+            s->vr_size = clamp_int(atoi(value), 0, 3);
+        else if (strcmp(key, "vr_follow") == 0)
+            s->vr_follow = as_bool(value);
+        else if (strcmp(key, "vr_shelf3d") == 0)
+            s->vr_shelf3d = as_bool(value);
+        else if (strcmp(key, "vr_theme_bg") == 0)
+            s->vr_theme_bg = as_bool(value);
+        else if (strcmp(key, "vr_distance") == 0)
+            s->vr_distance = clamp_int(atoi(value), 0, 2);
         else if (strcmp(key, "case_lighting") == 0)
             s->case_lighting = as_bool(value);
         else if (strcmp(key, "negcon") == 0)
@@ -513,7 +553,7 @@ static bool config_apply(Settings *s, const char *path)
 #endif
             );
         else if (strcmp(key, "shelf_category") == 0)
-            s->shelf_category = atoi(value) % 16;
+            s->shelf_category = atoi(value) % 32;
         else if (strcmp(key, "button_map") == 0)
         {
             char *p = value;
@@ -715,7 +755,19 @@ bool config_save(const Settings *s, const char *path)
     fprintf(f, "snes_scope=%d\n", s->snes_scope);
 #endif
 #if defined(STATION_MD)
-    fprintf(f, "md_gun=%d\n", s->md_gun);
+    fprintf(f, "md_gun=%d\nstereo_shift=%d\n", s->md_gun, s->stereo_shift);
+#endif
+#if defined(STATION_VB)
+    fprintf(f, "vb_view=%d\nvb_colour=%d\nvb_right_dpad=%d\nvb_ab=%d\n", s->vb_view, s->vb_colour, s->vb_right_dpad,
+            s->vb_ab);
+#endif
+#if defined(STATION_STEREO)
+    fprintf(f, "vb_view=%d\nstereo_shift=%d\nfds_fast_load=%d\nmd_gun=%d\n", s->vb_view, s->stereo_shift,
+            s->fds_fast_load, s->md_gun);
+#endif
+#if defined(STATION_VR_UI)
+    fprintf(f, "vr_enabled=%d\nvr_size=%d\nvr_distance=%d\nvr_follow=%d\nvr_shelf3d=%d\nvr_theme_bg=%d\n", s->vr_enabled,
+            s->vr_size, s->vr_distance, s->vr_follow, s->vr_shelf3d, s->vr_theme_bg);
 #endif
     fprintf(f, "cart_animation=%d\ncart_in_case=%d\n", s->cart_animation, s->cart_in_case);
     fprintf(f, "crosshair=%d\ncrosshair_colour=%d\ncrosshair_size=%d\n", s->crosshair, s->crosshair_colour,
@@ -771,6 +823,15 @@ void config_paths(Paths *p, const char *root)
     path_join(p->cheats, sizeof(p->cheats), root, "cheats");
     path_join(p->covers, sizeof(p->covers), root, "covers");
     path_join(p->logs, sizeof(p->logs), root, "logs");
+#if defined(STATION_EMBEDDED)
+    /* inside Supermodel's data folder: its own folders where they are the same thing, and no empty ones of ours
+     * (bios, saves, states, cheats: Supermodel keeps its games' saves itself) */
+    path_join(p->logs, sizeof(p->logs), root, "log");
+    path_join(p->saves, sizeof(p->saves), root, "saves");
+    str_copy(p->states, sizeof(p->states), p->saves);
+    str_copy(p->bios, sizeof(p->bios), p->cache);
+    str_copy(p->cheats, sizeof(p->cheats), p->cache);
+#endif
     settings_file(p->config, sizeof(p->config), root);
     str_copy(p->user, sizeof(p->user), root);
 }

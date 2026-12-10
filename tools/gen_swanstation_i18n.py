@@ -36,7 +36,7 @@ def opt(key, label, help_):
 for region, tag in (("NTSCJ", "NTSC-J"), ("NTSCU", "NTSC-U"), ("PAL", "PAL")):
     opt(f"swanstation_BIOS_Path{region}",
         (f"BIOS {tag} (redémarrage)", f"BIOS {tag} (reiniciar)", f"BIOS {tag} (reiniciar)"),
-        (f"Choisit la BIOS standard à utiliser pour le {tag}.", f"Escolhe a BIOS padrão a usar para {tag}.",
+        (f"Choisit la BIOS standard à utiliser pour le {tag}.", f"Escolhe a BIOS padrão a ser usada para {tag}.",
          f"Elige qué BIOS estándar usar para {tag}."))
 
 opt("swanstation_CDROM_RegionCheck",
@@ -54,8 +54,8 @@ opt("swanstation_CDROM_LoadImagePatches",
      "Aplicar parches de imagen (reiniciar)"),
     ("Applique automatiquement les patchs aux images de disque présents dans le même dossier. Seuls les patchs PPF "
      "sont pris en charge pour l'instant. Nécessite de redémarrer le cœur.",
-     "Aplica automaticamente patches às imagens de disco que estejam na mesma pasta. De momento só são suportados "
-     "patches PPF. Requer reiniciar o núcleo.",
+     "Aplica automaticamente patches às imagens de disco que estejam na mesma pasta. No momento só são "
+     "suportados patches PPF. Requer reiniciar o núcleo.",
      "Aplica automáticamente los parches a las imágenes de disco que estén en la misma carpeta. Por ahora solo se "
      "admiten parches PPF. Requiere reiniciar el núcleo."))
 opt("swanstation_CDROM_LoadImageToRAM",
@@ -63,16 +63,17 @@ opt("swanstation_CDROM_LoadImageToRAM",
      "Precargar la imagen del CD-ROM en RAM"),
     ("Charge l'image du disque en RAM avant de lancer l'émulation. Peut réduire les saccades depuis un partage "
      "réseau, au prix d'un démarrage plus long. L'émulateur semblera bloqué pendant le préchargement.",
-     "Carrega a imagem do disco na RAM antes de iniciar a emulação. Pode reduzir os soluços a partir de uma partilha "
-     "de rede, à custa de um arranque mais demorado. O emulador parecerá bloqueado durante o pré-carregamento.",
+     "Carrega a imagem do disco na RAM antes de iniciar a emulação. Pode reduzir os travamentos a partir "
+     "de um compartilhamento de rede, à custa de uma inicialização mais demorada. O emulador parecerá "
+     "bloqueado durante o pré-carregamento.",
      "Carga la imagen del disco en RAM antes de iniciar la emulación. Puede reducir los tirones si juegas desde una "
      "carpeta de red, a costa de un inicio más lento. El emulador parecerá congelado mientras se precarga la imagen."))
 opt("swanstation_CDROM_PreCacheCHD",
-    ("Pré-mettre en cache les images CHD en RAM", "Pré-guardar imagens CHD na RAM", "Precachear imágenes CHD en RAM"),
+    ("Pré-mettre en cache les images CHD en RAM", "Pré-armazenar imagens CHD na RAM", "Precachear imágenes CHD en RAM"),
     ("Met en cache les images CHD en RAM sans les décompresser. Contrairement au préchargement, elle accepte les "
      "fichiers M3U, et elle est plus rapide et demande moins de RAM.",
-     "Guarda as imagens CHD na RAM sem as descomprimir. Ao contrário do pré-carregamento, suporta ficheiros M3U, é "
-     "mais rápida e usa menos RAM.",
+     "Armazena as imagens CHD na RAM sem descompactá-las. Ao contrário do pré-carregamento, suporta "
+     "arquivos M3U, é mais rápida e usa menos RAM.",
      "Guarda las imágenes CHD en RAM sin descomprimirlas. A diferencia de la precarga, admite archivos M3U, y es más "
      "rápida y usa menos RAM."))
 opt("swanstation_CDROM_MuteCDAudio",
@@ -81,13 +82,14 @@ opt("swanstation_CDROM_MuteCDAudio",
      "Silencia à força o áudio CD-DA e XA do CD-ROM. Permite desativar a música de fundo em alguns jogos.",
      "Silencia a la fuerza el audio CD-DA y XA del CD-ROM. Sirve para quitar la música de fondo en algunos juegos."))
 opt("swanstation_CDROM_AllowBootingWithoutSBIFile",
-    ("Autoriser le démarrage sans fichier SBI", "Permitir arrancar sem ficheiro SBI",
+    ("Autoriser le démarrage sans fichier SBI", "Permitir iniciar sem arquivo SBI",
      "Permitir arrancar sin archivo SBI"),
     ("Permet de lancer les jeux protégés par libcrypt (la plupart des éditions PAL, comme Resident Evil 3) quand "
      "aucun fichier SBI ni données de sous-canal ne sont trouvés. Le jeu ne fonctionnera probablement pas "
      "correctement.",
-     "Permite iniciar jogos protegidos por libcrypt (a maioria das edições PAL, como Resident Evil 3) quando não é "
-     "encontrado nenhum ficheiro SBI nem dados de subcanal. O jogo provavelmente não funcionará bem.",
+     "Permite iniciar jogos protegidos por libcrypt (a maioria das edições PAL, como Resident Evil 3) "
+     "quando não é encontrado nenhum arquivo SBI nem dados de subcanal. O jogo provavelmente não "
+     "funcionará bem.",
      "Permite iniciar juegos protegidos con libcrypt (la mayoría de ediciones PAL, como Resident Evil 3) cuando no "
      "se encuentra ningún archivo SBI ni datos de subcanal. Es probable que el juego no funcione bien."))
 opt("swanstation_CDROM_SeekSpeedup",
@@ -107,7 +109,8 @@ opt("swanstation_CPU_ExecutionMode",
 opt("swanstation_GPU_UseThread",
     ("Rendu multithread (logiciel)", "Renderização com threads (software)", "Renderizado con hilos (software)"),
     ("Utilise un second thread pour dessiner. Pour l'instant, uniquement avec le rendu logiciel.",
-     "Usa uma segunda thread para desenhar os gráficos. De momento só está disponível no renderizador por software.",
+     "Usa uma segunda thread para desenhar os gráficos. No momento só está disponível no renderizador por "
+     "software.",
      "Usa un segundo hilo para dibujar los gráficos. Por ahora solo está disponible con el renderizador por "
      "software."))
 opt("swanstation_GPU_UseSoftwareRendererForReadbacks",
@@ -117,9 +120,9 @@ opt("swanstation_GPU_UseSoftwareRendererForReadbacks",
     ("Fait tourner le rendu logiciel en parallèle pour les lectures de VRAM. Certains jeux en ont besoin pour "
      "afficher correctement certains effets (flou de mouvement, spirales de combat...) ou pour corriger des "
      "textures corrompues avec le rendu matériel. Nécessite de redémarrer le cœur.",
-     "Executa o renderizador por software em paralelo para as leituras da VRAM. Alguns jogos precisam disto para "
-     "mostrar corretamente certos efeitos (desfocagem de movimento, espirais de combate, etc.) ou para corrigir "
-     "texturas corrompidas com o renderizador por hardware. Requer reiniciar o núcleo.",
+     "Executa o renderizador por software em paralelo para as leituras da VRAM. Alguns jogos precisam "
+     "disto para mostrar corretamente certos efeitos (desfoque de movimento, espirais de combate, etc.) ou "
+     "para corrigir texturas corrompidas com o renderizador por hardware. Requer reiniciar o núcleo.",
      "Ejecuta el renderizador por software en paralelo para las lecturas de VRAM. Algunos juegos lo necesitan para "
      "mostrar bien ciertos efectos (desenfoque de movimiento, espirales de batalla, etc.) o para corregir texturas "
      "dañadas con el renderizador por hardware. Requiere reiniciar el núcleo."))
@@ -175,18 +178,19 @@ opt("swanstation_GPU_ChromaSmoothing24Bit",
 opt("swanstation_GPU_SpriteTextureFilter",
     ("Filtrage des sprites", "Filtragem de sprites", "Filtrado de sprites"),
     ("Atténue l'aspect pixelisé des textures agrandies des objets 2D. L'effet est plus marqué à haute résolution. Uniquement avec le rendu matériel.",
-     "Atenua o aspeto de blocos das texturas ampliadas dos objetos 2D. O efeito é maior com resoluções mais altas. Só se aplica ao renderizador por hardware.",
+     "Atenua o aspecto de blocos das texturas ampliadas dos objetos 2D. O efeito é maior com resoluções "
+     "mais altas. Só se aplica ao renderizador por hardware.",
      "Suaviza el aspecto pixelado de las texturas ampliadas de los objetos 2D. Tiene más efecto con resoluciones altas. Solo se aplica al renderizador por hardware."))
 opt("swanstation_GPU_TextureFilter",
     ("Filtrage des textures", "Filtragem de texturas", "Filtrado de texturas"),
     ("Atténue l'aspect pixelisé des textures agrandies des objets 3D par un filtrage bilinéaire. L'effet est plus "
      "marqué à haute résolution. Uniquement avec le rendu matériel.",
-     "Atenua o aspeto de blocos das texturas ampliadas dos objetos 3D com filtragem bilinear. O efeito é maior com "
-     "resoluções mais altas. Só se aplica ao renderizador por hardware.",
+     "Atenua o aspecto de blocos das texturas ampliadas dos objetos 3D com filtragem bilinear. O efeito é "
+     "maior com resoluções mais altas. Só se aplica ao renderizador por hardware.",
      "Suaviza el aspecto pixelado de las texturas ampliadas de los objetos 3D con filtrado bilineal. Tiene más "
      "efecto con resoluciones altas. Solo se aplica al renderizador por hardware."))
 opt("swanstation_GPU_WidescreenHack",
-    ("Hack écran large", "Hack de ecrã panorâmico", "Hack de pantalla ancha"),
+    ("Hack écran large", "Hack de tela panorâmica", "Hack de pantalla ancha"),
     ("Élargit le champ de vision de 4:3 au format choisi dans les jeux 3D. Ne fonctionne pas comme prévu avec les "
      "jeux 2D ou ceux à fonds pré-rendus.",
      "Alarga o campo de visão de 4:3 para o formato escolhido nos jogos 3D. Não funciona como esperado em jogos 2D "
@@ -202,28 +206,28 @@ opt("swanstation_GPU_PGXPCulling",
      "Aumenta la precisión del descarte de polígonos y reduce los huecos en la geometría. Requiere tener activada "
      "la corrección de geometría."))
 opt("swanstation_GPU_PGXPTextureCorrection",
-    ("Textures corrigées en perspective (PGXP)", "Texturas com perspetiva correta (PGXP)",
+    ("Textures corrigées en perspective (PGXP)", "Texturas com perspectiva correta (PGXP)",
      "Texturas con perspectiva correcta (PGXP)"),
     ("Interpole les coordonnées de texture avec correction de perspective, ce qui redresse les textures déformées. "
      "Nécessite la correction de géométrie.",
-     "Interpola as coordenadas das texturas com perspetiva correta, endireitando as texturas deformadas. Requer a "
-     "correção de geometria ativada.",
+     "Interpola as coordenadas das texturas com perspectiva correta, endireitando as texturas deformadas. "
+     "Requer a correção de geometria ativada.",
      "Interpola las coordenadas de textura con perspectiva correcta y endereza las texturas deformadas. Requiere "
      "tener activada la corrección de geometría."))
 opt("swanstation_GPU_PGXPColorCorrection",
-    ("Couleurs corrigées en perspective (PGXP)", "Cores com perspetiva correta (PGXP)",
+    ("Couleurs corrigées en perspective (PGXP)", "Cores com perspectiva correta (PGXP)",
      "Colores con perspectiva correcta (PGXP)"),
     ("Interpole les couleurs des sommets avec correction de perspective. Peut améliorer l'image de certains jeux, "
      "mais provoquer des erreurs dans d'autres. Nécessite la correction de géométrie.",
-     "Interpola as cores dos vértices com perspetiva correta. Pode melhorar a imagem de alguns jogos, mas causar "
-     "erros noutros. Requer a correção de geometria ativada.",
+     "Interpola as cores dos vértices com perspectiva correta. Pode melhorar a imagem de alguns jogos, mas "
+     "causar erros em outros. Requer a correção de geometria ativada.",
      "Interpola los colores de los vértices con perspectiva correcta. Puede mejorar la imagen de algunos juegos, "
      "pero causar errores en otros. Requiere tener activada la corrección de geometría."))
 opt("swanstation_GPU_PGXPDepthBuffer",
     ("Tampon de profondeur PGXP", "Buffer de profundidade PGXP", "Búfer de profundidad PGXP"),
     ("Tente de réduire le Z-fighting des polygones en testant les pixels avec les profondeurs de PGXP. "
      "Compatibilité faible, mais efficace dans certains jeux. Nécessite la correction de géométrie.",
-     "Tenta reduzir o Z-fighting dos polígonos testando os pixéis com os valores de profundidade do PGXP. "
+     "Tenta reduzir o Z-fighting dos polígonos testando os pixels com os valores de profundidade do PGXP. "
      "Compatibilidade baixa, mas funciona bem em alguns jogos. Requer a correção de geometria ativada.",
      "Intenta reducir el Z-fighting de los polígonos comprobando los píxeles con los valores de profundidad de "
      "PGXP. Compatibilidad baja, pero funciona bien en algunos juegos. Requiere tener activada la corrección de "
@@ -232,16 +236,16 @@ opt("swanstation_GPU_PGXPVertexCache",
     ("Cache de sommets PGXP", "Cache de vértices PGXP", "Caché de vértices PGXP"),
     ("Utilise les coordonnées d'écran en secours quand le suivi des sommets en mémoire échoue. Peut améliorer la "
      "compatibilité de PGXP.",
-     "Usa as coordenadas do ecrã como alternativa quando falha o seguimento dos vértices na memória. Pode melhorar "
-     "a compatibilidade do PGXP.",
+     "Usa as coordenadas da tela como alternativa quando falha o rastreamento dos vértices na memória. "
+     "Pode melhorar a compatibilidade do PGXP.",
      "Usa las coordenadas de pantalla como alternativa cuando falla el seguimiento de vértices en memoria. Puede "
      "mejorar la compatibilidad de PGXP."))
 opt("swanstation_GPU_PGXPCPU",
     ("Mode CPU PGXP", "Modo CPU PGXP", "Modo CPU de PGXP"),
     ("Tente de suivre la manipulation des sommets par le CPU. Certains jeux en ont besoin pour que PGXP soit "
      "efficace. Très lent, et incompatible avec le recompilateur.",
-     "Tenta seguir a manipulação dos vértices pelo CPU. Alguns jogos precisam disto para o PGXP ser eficaz. Muito "
-     "lento e incompatível com o recompilador.",
+     "Tenta rastrear a manipulação dos vértices pelo CPU. Alguns jogos precisam disto para o PGXP ser "
+     "eficaz. Muito lento e incompatível com o recompilador.",
      "Intenta seguir la manipulación de vértices por la CPU. Algunos juegos lo necesitan para que PGXP sea "
      "efectivo. Muy lento e incompatible con el recompilador."))
 opt("swanstation_GPU_PGXPPreserveProjFP",
@@ -300,11 +304,12 @@ opt("swanstation_GPU_ShaderPrecompile",
      "conservé sous « Activée ». « Désactivée » désactive la précompilation et compile chaque shader sur le thread "
      "principal à sa première utilisation : démarrage le plus rapide, mais de petites saccades possibles en début "
      "de partie. Changer le filtre de textures recompile la matrice et reprend ce coût.",
-     "Define quando são compilados os shaders de fragmento do renderizador por hardware. «Diferida» (predefinição) "
-     "compila-os numa thread em segundo plano enquanto o jogo arranca de imediato; o comportamento antigo, que "
-     "bloqueia, mantém-se em «Ativada». «Desativada» dispensa a pré-compilação e compila cada shader na thread "
-     "principal na primeira vez que é usado: arranque mais rápido, mas podem ocorrer pequenos soluços no início do "
-     "jogo. Mudar o filtro de texturas recompila a matriz e volta a ter este custo.",
+     "Define quando são compilados os shaders de fragmento do renderizador por hardware. «Diferida» "
+     "(padrão) compila-os em uma thread em segundo plano enquanto o jogo inicia de imediato; o "
+     "comportamento antigo, que bloqueia, mantém-se em «Ativada». «Desativada» dispensa a pré-compilação e "
+     "compila cada shader na thread principal na primeira vez que é usado: inicialização mais rápida, mas "
+     "podem ocorrer pequenos travamentos no início do jogo. Mudar o filtro de texturas recompila a matriz "
+     "e volta a ter este custo.",
      "Define cuándo se compilan los shaders de fragmento del renderizador por hardware. «Diferida» "
      "(predeterminada) los compila en un hilo en segundo plano mientras el juego arranca de inmediato; el "
      "comportamiento anterior, que bloquea, se conserva en «Activada». «Desactivada» omite la precompilación y "
@@ -313,7 +318,7 @@ opt("swanstation_GPU_ShaderPrecompile",
      "este costo."))
 opt("swanstation_Display_ShowOSDMessages",
     ("Afficher les messages OSD", "Mostrar mensagens OSD", "Mostrar mensajes OSD"),
-    ("Affiche à l'écran les messages générés par le cœur.", "Mostra no ecrã as mensagens geradas pelo núcleo.",
+    ("Affiche à l'écran les messages générés par le cœur.", "Mostra na tela as mensagens geradas pelo núcleo.",
      "Muestra en pantalla los mensajes generados por el núcleo."))
 opt("swanstation_Display_ActiveStartOffset",
     ("Décalage de début de zone active", "Deslocamento do início da área ativa",
@@ -345,10 +350,11 @@ opt("swanstation_MemoryCards_Card1Type",
      "prises en charge. Les sauvegardes « Libretro » (.srm) et « Une carte par jeu (titre du jeu) » (.mcd) ont un "
      "format interne identique : on peut les convertir en changeant l'extension et en retirant ou ajoutant le "
      "numéro de fente (_1).",
-     "Define o tipo de cartão de memória da ranhura 1. Reinicie o núcleo ao mudar de formato. «Partilhado entre "
-     "todos os jogos» e as duas opções «Um cartão por jogo» servem para uso antigo e não são suportadas. As "
-     "gravações «Libretro» (.srm) e «Um cartão por jogo (título do jogo)» (.mcd) têm um formato interno idêntico e "
-     "podem converter-se mudando a extensão e retirando ou acrescentando o número da ranhura (_1).",
+     "Define o tipo de cartão de memória do slot 1. Reinicie o núcleo ao mudar de formato. «Compartilhado "
+     "entre todos os jogos» e as duas opções «Um cartão por jogo» servem para uso antigo e não são "
+     "suportadas. Os saves «Libretro» (.srm) e «Um cartão por jogo (título do jogo)» (.mcd) têm um formato "
+     "interno idêntico e podem ser convertidos mudando a extensão e removendo ou adicionando o número do "
+     "slot (_1).",
      "Define el tipo de tarjeta de memoria de la ranura 1. Reinicia el núcleo al cambiar de formato. «Compartida "
      "entre todos los juegos» y las dos opciones «Una tarjeta por juego» se conservan por compatibilidad y no "
      "tienen soporte. Las partidas «Libretro» (.srm) y «Una tarjeta por juego (título del juego)» (.mcd) tienen un "
@@ -356,7 +362,7 @@ opt("swanstation_MemoryCards_Card1Type",
      "ranura (_1)."))
 opt("swanstation_MemoryCards_Card2Type",
     ("Type de carte mémoire 2", "Tipo do cartão de memória 2", "Tipo de tarjeta de memoria 2"),
-    ("Définit le type de carte mémoire de la fente 2.", "Define o tipo de cartão de memória da ranhura 2.",
+    ("Définit le type de carte mémoire de la fente 2.", "Define o tipo de cartão de memória do slot 2.",
      "Define el tipo de tarjeta de memoria de la ranura 2."))
 opt("swanstation_MemoryCards_UsePlaylistTitle",
     ("Une seule carte pour la liste de lecture", "Um só cartão para a lista", "Una sola tarjeta para la lista"),
@@ -377,7 +383,7 @@ opt("swanstation_Controller_AnalogCombo",
 opt("swanstation_Controller_EnableRumble",
     ("Activer les vibrations", "Ativar vibração", "Activar vibración"),
     ("Active le retour haptique avec une manette à vibration et un périphérique d'entrée compatible.",
-     "Ativa o retorno háptico com um comando com vibração e um dispositivo de entrada compatível.",
+     "Ativa o retorno háptico com um controle com vibração e um dispositivo de entrada compatível.",
      "Activa el retorno háptico con un control con vibración y un dispositivo de entrada compatible."))
 opt("swanstation_Controller_ShowCrosshair",
     ("Afficher le viseur du GunCon", "Mostrar a mira do GunCon", "Mostrar la mira del GunCon"),
@@ -388,65 +394,65 @@ opt("swanstation_Controller_ShowCrosshair",
 # Controller N: (name in fr, pt, es with {n}), help
 CONTROLLER = {
     "ForceAnalog": (
-        ("Manette {n} : forcer le mode analogique", "Comando {n}: forçar modo analógico",
+        ("Manette {n} : forcer le mode analogique", "Controle {n}: forçar modo analógico",
          "Control {n}: forzar modo analógico"),
         ("Force le mode analogique en permanence. Peut poser problème dans certains jeux. À n'utiliser que pour les "
          "jeux compatibles avec le mode analogique qui ne l'activent pas eux-mêmes. Désactivé, le mode analogique se "
          "bascule en maintenant la combinaison du mode analogique du DualShock.",
-         "Força o modo analógico a estar sempre ativo. Pode causar problemas em alguns jogos. Use apenas em jogos que "
-         "suportam o modo analógico mas não o ativam sozinhos. Desativado, o modo analógico alterna-se mantendo "
-         "premida a combinação do modo analógico do DualShock.",
+         "Força o modo analógico a estar sempre ativo. Pode causar problemas em alguns jogos. Use apenas em "
+         "jogos que suportam o modo analógico mas não o ativam sozinhos. Desativado, o modo analógico é "
+         "alternado mantendo pressionada a combinação do modo analógico do DualShock.",
          "Fuerza el modo analógico siempre activo. Puede causar problemas en algunos juegos. Úsalo solo en juegos que "
          "admiten el modo analógico pero no lo activan por sí mismos. Desactivado, el modo analógico se alterna "
          "manteniendo presionada la combinación del modo analógico del DualShock.")),
     "AnalogDPadInDigitalMode": (
         ("Manette {n} : sticks analogiques comme croix en mode numérique",
-         "Comando {n}: sticks analógicos como cruzeta em modo digital",
+         "Controle {n}: sticks analógicos como direcional em modo digital",
          "Control {n}: sticks analógicos como cruceta en modo digital"),
         ("Permet d'utiliser les sticks analogiques pour la croix directionnelle en mode numérique, en plus des "
          "boutons.",
-         "Permite usar os sticks analógicos para controlar a cruzeta em modo digital, além dos botões.",
+         "Permite usar os sticks analógicos para controlar a direcional em modo digital, além dos botões.",
          "Permite usar los sticks analógicos para controlar la cruceta en modo digital, además de los botones.")),
     "AxisScale": (
-        ("Manette {n} : échelle des axes analogiques", "Comando {n}: escala dos eixos analógicos",
+        ("Manette {n} : échelle des axes analogiques", "Controle {n}: escala dos eixos analógicos",
          "Control {n}: escala de los ejes analógicos"),
         ("Définit le facteur d'échelle des axes des sticks analogiques.",
          "Define o fator de escala dos eixos dos sticks analógicos.",
          "Define el factor de escala de los ejes de los sticks analógicos.")),
     "VibrationBias": (
-        ("Manette {n} : biais de vibration", "Comando {n}: desvio da vibração", "Control {n}: sesgo de vibración"),
+        ("Manette {n} : biais de vibration", "Controle {n}: desvio da vibração", "Control {n}: sesgo de vibración"),
         ("Applique un décalage aux intensités de vibration : plus la valeur est élevée, plus les petites vibrations "
          "se remarquent.",
          "Aplica um desvio às intensidades da vibração; valores mais altos tornam as vibrações pequenas mais "
-         "notórias.",
+         "perceptíveis.",
          "Aplica un desvío a las intensidades de vibración; valores más altos hacen más notorias las vibraciones "
          "pequeñas.")),
     "XScale": (
-        ("Manette {n} : échelle X du pistolet", "Comando {n}: escala X da pistola", "Control {n}: escala X de la pistola"),
+        ("Manette {n} : échelle X du pistolet", "Controle {n}: escala X da pistola", "Control {n}: escala X de la pistola"),
         ("Met à l'échelle les coordonnées X par rapport au centre de l'écran.",
-         "Escala as coordenadas X em relação ao centro do ecrã.",
+         "Escala as coordenadas X em relação ao centro da tela.",
          "Escala las coordenadas X respecto al centro de la pantalla.")),
     "YScale": (
-        ("Manette {n} : échelle Y du pistolet", "Comando {n}: escala Y da pistola", "Control {n}: escala Y de la pistola"),
+        ("Manette {n} : échelle Y du pistolet", "Controle {n}: escala Y da pistola", "Control {n}: escala Y de la pistola"),
         ("Met à l'échelle les coordonnées Y par rapport au centre de l'écran.",
-         "Escala as coordenadas Y em relação ao centro do ecrã.",
+         "Escala as coordenadas Y em relação ao centro da tela.",
          "Escala las coordenadas Y respecto al centro de la pantalla.")),
     "SteeringDeadzone": (
-        ("Manette {n} : zone morte de direction (NeGcon)", "Comando {n}: zona morta da direção (NeGcon)",
+        ("Manette {n} : zone morte de direction (NeGcon)", "Controle {n}: zona morta da direção (NeGcon)",
          "Control {n}: zona muerta de dirección (NeGcon)"),
         ("Définit la taille de la zone morte de l'axe de direction.",
          "Define o tamanho da zona morta do eixo de direção.",
          "Define el tamaño de la zona muerta del eje de dirección.")),
     "TwistResponse": (
-        ("Manette {n} : réponse de torsion (NeGcon)", "Comando {n}: resposta da torção (NeGcon)",
+        ("Manette {n} : réponse de torsion (NeGcon)", "Controle {n}: resposta da torção (NeGcon)",
          "Control {n}: respuesta de torsión (NeGcon)"),
         ("Définit le type de réponse de la torsion pour le stick gauche. « Quadratique » est plus précis que "
          "« Linéaire » pour les petits mouvements et convient mieux aux manettes modernes ; « Cubique » augmente "
          "encore cette précision mais « exagère » les grands mouvements. « Linéaire » ne sert généralement qu'avec "
          "des volants.",
-         "Define o tipo de resposta da torção do stick esquerdo. «Quadrática» permite mais precisão do que «Linear» "
-         "em movimentos pequenos e convém mais aos comandos modernos; «Cúbica» aumenta ainda mais essa precisão, mas "
-         "«exagera» os movimentos grandes. «Linear» só costuma ser útil com volantes.",
+         "Define o tipo de resposta da torção do stick esquerdo. «Quadrática» permite mais precisão do que "
+         "«Linear» em movimentos pequenos e convém mais aos controles modernos; «Cúbica» aumenta ainda mais "
+         "essa precisão, mas «exagera» os movimentos grandes. «Linear» só costuma ser útil com volantes.",
          "Define el tipo de respuesta de la torsión del stick izquierdo. «Cuadrática» permite más precisión que "
          "«Lineal» en movimientos pequeños y es más adecuada para controles modernos; «Cúbica» aumenta aún más esa "
          "precisión pero «exagera» los movimientos grandes. «Lineal» solo suele servir con volantes.")),
@@ -460,8 +466,8 @@ opt("swanstation_CDROM_ReadaheadSectors",
      "Lectura anticipada asíncrona del CD-ROM"),
     ("Détermine jusqu'où le thread du CD-ROM lit à l'avance. Peut réduire les saccades sur un stockage lent ou avec "
      "des jeux compressés.",
-     "Determina até onde o thread do CD-ROM lê antecipadamente. Pode reduzir soluços em armazenamento lento ou com "
-     "jogos comprimidos.",
+     "Determina até onde o thread do CD-ROM lê antecipadamente. Pode reduzir travamentos em armazenamento "
+     "lento ou com jogos compactados.",
      "Determina hasta dónde lee por adelantado el hilo del CD-ROM. Puede reducir los tirones en almacenamiento "
      "lento o con juegos comprimidos."))
 opt("swanstation_CPU_Overclock",
@@ -469,35 +475,35 @@ opt("swanstation_CPU_Overclock",
     ("Fait tourner le CPU émulé plus vite ou plus lentement que la vitesse native, ce qui peut améliorer la "
      "fluidité de certains jeux. Casse d'autres jeux et augmente la configuration requise : à utiliser avec "
      "prudence.",
-     "Faz o CPU emulado funcionar mais depressa ou mais devagar do que a velocidade nativa, o que pode melhorar a "
-     "fluidez de alguns jogos. Estraga outros jogos e aumenta os requisitos: use com cuidado.",
+     "Faz o CPU emulado funcionar mais rápido ou mais devagar do que a velocidade nativa, o que pode "
+     "melhorar a fluidez de alguns jogos. Estraga outros jogos e aumenta os requisitos: use com cuidado.",
      "Hace funcionar la CPU emulada más rápido o más lento que la velocidad nativa, lo que puede mejorar los cuadros "
      "por segundo de algunos juegos. Rompe otros juegos y aumenta los requisitos: úsalo con cuidado."))
 opt("swanstation_Main_ApplyGameSettings",
-    ("Appliquer les réglages de compatibilité", "Aplicar definições de compatibilidade",
+    ("Appliquer les réglages de compatibilité", "Aplicar configurações de compatibilidade",
      "Aplicar ajustes de compatibilidad"),
     ("Désactive automatiquement les améliorations pour les jeux qui y sont incompatibles.",
      "Desativa automaticamente as melhorias nos jogos que são incompatíveis com elas.",
      "Desactiva automáticamente las mejoras en los juegos que no son compatibles."))
 opt("swanstation_Logging_LogLevel",
-    ("Niveau de journalisation", "Nível de registo", "Nivel de registro"),
-    ("Définit le niveau d'information consigné par le cœur.", "Define o nível de informação registado pelo núcleo.",
+    ("Niveau de journalisation", "Nível de registro", "Nivel de registro"),
+    ("Définit le niveau d'information consigné par le cœur.", "Define o nível de informação registrado pelo núcleo.",
      "Define el nivel de información que registra el núcleo."))
 opt("swanstation_CPU_RecompilerICache",
     ("ICache du recompilateur CPU", "ICache do recompilador do CPU", "ICache del recompilador de CPU"),
     ("Détermine si le cache d'instructions du CPU est simulé dans le recompilateur. Améliore la précision pour un "
      "petit coût en performances. Si des jeux vont trop vite, essayez de l'activer.",
-     "Determina se a cache de instruções do CPU é simulada no recompilador. Melhora a precisão com um pequeno custo "
-     "de desempenho. Se os jogos andarem demasiado depressa, tente ativá-la.",
+     "Determina se a cache de instruções do CPU é simulada no recompilador. Melhora a precisão com um "
+     "pequeno custo de desempenho. Se os jogos rodarem rápido demais, tente ativá-la.",
      "Determina si la caché de instrucciones de la CPU se simula en el recompilador. Mejora la precisión con un "
      "pequeño costo de rendimiento. Si los juegos van demasiado rápido, prueba a activarla."))
 opt("swanstation_CPU_RecompilerBlockLinking",
-    ("Chaînage de blocs du recompilateur CPU", "Ligação de blocos do recompilador do CPU",
+    ("Chaînage de blocs du recompilateur CPU", "Conexão de blocos do recompilador do CPU",
      "Enlace de bloques del recompilador de CPU"),
     ("Permet au code généré de sauter directement d'un bloc à l'autre sans passer par le répartiteur. Apporte un "
      "gain de vitesse mesurable.",
-     "Permite que o código gerado salte diretamente entre blocos sem passar pelo despachante. Dá um ganho de "
-     "velocidade mensurável.",
+     "Permite que o código gerado pule diretamente entre blocos sem passar pelo despachante. Dá um ganho "
+     "de velocidade mensurável.",
      "Permite que el código generado salte directamente entre bloques sin pasar por el despachador. Da una mejora "
      "de velocidad medible."))
 opt("swanstation_CPU_FastmemRewrite",
@@ -529,14 +535,14 @@ opt("swanstation_TextureReplacements_PreloadTextures",
      "Pré-carrega na RAM as texturas de substituição de escrita na VRAM.",
      "Precarga en RAM las texturas de reemplazo de escritura en VRAM."))
 opt("swanstation_Console_Enable8MBRAM",
-    ("Activer 8 Mo de RAM (console de développement)", "Ativar 8 MB de RAM (consola de desenvolvimento)",
+    ("Activer 8 Mo de RAM (console de développement)", "Ativar 8 MB de RAM (console de desenvolvimento)",
      "Activar 8 MB de RAM (consola de desarrollo)"),
     ("Active 6 Mo de RAM supplémentaires, présents sur les consoles de développement. Les jeux doivent utiliser un "
      "tas plus grand pour en profiter, et ceux qui s'appuient sur le miroir de mémoire peuvent cesser de "
      "fonctionner : à réserver aux mods compatibles.",
-     "Ativa 6 MB adicionais de RAM, presentes nas consolas de desenvolvimento. Os jogos têm de usar um heap maior "
-     "para os aproveitar e os que dependem do espelhamento de memória podem deixar de funcionar: use só com mods "
-     "compatíveis.",
+     "Ativa 6 MB adicionais de RAM, presentes nos consoles de desenvolvimento. Os jogos precisam usar um "
+     "heap maior para os aproveitar e os que dependem do espelhamento de memória podem deixar de "
+     "funcionar: use só com mods compatíveis.",
      "Activa 6 MB adicionales de RAM, presentes en las consolas de desarrollo. Los juegos deben usar un heap mayor "
      "para aprovecharlos y los que dependen del espejado de memoria pueden dejar de funcionar: úsalo solo con mods "
      "compatibles."))
@@ -545,8 +551,8 @@ opt("swanstation_Hacks_OldMDECRoutines",
     ("Utilise les anciennes routines pour le contenu MDEC. Les nouvelles peuvent être plus belles dans certains "
      "jeux, moins dans d'autres. Le remplacement de textures d'écriture VRAM exige l'une ou l'autre : choisissez "
      "celle qu'il faut.",
-     "Usa as rotinas antigas para o conteúdo MDEC. As novas podem ficar melhor em alguns jogos e pior noutros. A "
-     "substituição de texturas de escrita na VRAM exige umas ou outras: escolha as necessárias.",
+     "Usa as rotinas antigas para o conteúdo MDEC. As novas podem ficar melhor em alguns jogos e pior em "
+     "outros. A substituição de texturas de escrita na VRAM exige umas ou outras: escolha as necessárias.",
      "Usa las rutinas antiguas para el contenido MDEC. Las nuevas pueden verse mejor en algunos juegos y peor en "
      "otros. El reemplazo de texturas de escritura en VRAM necesita unas u otras: elige las que haga falta."))
 opt("swanstation_Audio_FastHook",
@@ -557,11 +563,11 @@ opt("swanstation_Audio_FastHook",
      "jeux. Quelques titres (notamment Formula 1 / Formula 1 '97) plantent au démarrage si l'audio n'est pas livré "
      "en cours d'image ; le cœur désactive l'option pour ces titres connus, mais si un jeu se fige au démarrage "
      "avec l'audio activé, essayez de la désactiver.",
-     "Entrega todas as amostras do SPU ao frontend uma vez por imagem emulada, em vez de as enviar à medida que são "
-     "produzidas. É mais rápido, dá um áudio mais uniforme e é a escolha certa para quase todos os jogos. Alguns "
-     "títulos (nomeadamente Formula 1 / Formula 1 '97) bloqueiam no arranque se o áudio não for entregue a meio da "
-     "imagem; o núcleo desativa esta opção nesses títulos conhecidos, mas se um jogo congelar no arranque com o "
-     "áudio ativado, tente desativá-la.",
+     "Entrega todas as amostras do SPU ao frontend uma vez por imagem emulada, em vez de as enviar à "
+     "medida que são produzidas. É mais rápido, dá um áudio mais uniforme e é a escolha certa para quase "
+     "todos os jogos. Alguns títulos (nomeadamente Formula 1 / Formula 1 '97) bloqueiam na inicialização "
+     "se o áudio não for entregue no meio da imagem; o núcleo desativa esta opção nesses títulos "
+     "conhecidos, mas se um jogo congelar na inicialização com o áudio ativado, tente desativá-la.",
      "Entrega todas las muestras del SPU al frontend una vez por cuadro emulado, en vez de enviarlas a medida que "
      "se producen. Es más rápido, da un audio más uniforme y es la opción correcta para casi todos los juegos. "
      "Unos pocos títulos (notablemente Formula 1 / Formula 1 '97) se cuelgan al arrancar si el audio no se entrega "
@@ -590,7 +596,7 @@ VALUES = {
     "Disabled": ("Désactivé", "Desativado", "Desactivado"),
     "Disabled (Synchronous)": ("Désactivé (synchrone)", "Desativado (síncrono)", "Desactivado (síncrono)"),
     "Disabled (compile on first use)": ("Désactivée (compilation à la première utilisation)",
-                                        "Desativada (compila na primeira utilização)",
+                                        "Desativada (compila no primeiro uso)",
                                         "Desactivada (compila al primer uso)"),
     "Enable on Port 1 Only": ("Activé sur le port 1 uniquement", "Ativado só na porta 1",
                               "Activado solo en el puerto 1"),
@@ -609,9 +615,9 @@ VALUES = {
     "JINC2 (No Edge Blending)": ("JINC2 (sans fondu des bords)", "JINC2 (sem mistura de arestas)",
                                  "JINC2 (sin mezcla de bordes)"),
     "Lazy (background thread, default)": ("Différée (thread d'arrière-plan, par défaut)",
-                                          "Diferida (thread em segundo plano, predefinição)",
+                                          "Diferida (thread em segundo plano, padrão)",
                                           "Diferida (hilo en segundo plano, predeterminada)"),
-    "Libretro (Default)": ("Libretro (par défaut)", "Libretro (predefinição)", "Libretro (predeterminado)"),
+    "Libretro (Default)": ("Libretro (par défaut)", "Libretro (padrão)", "Libretro (predeterminado)"),
     "Linear": ("Linéaire", "Linear", "Lineal"),
     "Nearest-Neighbor": ("Plus proche voisin", "Vizinho mais próximo", "Vecino más cercano"),
     "No Memory Card": ("Aucune carte mémoire", "Sem cartão de memória", "Sin tarjeta de memoria"),
@@ -626,10 +632,10 @@ VALUES = {
                                            "Una tarjeta por juego (código del juego)"),
     "Separate Card Per Game (Game Title)": ("Une carte par jeu (titre du jeu)", "Um cartão por jogo (título do jogo)",
                                             "Una tarjeta por juego (título del juego)"),
-    "Shared Between All Games": ("Partagée entre tous les jeux", "Partilhado entre todos os jogos",
+    "Shared Between All Games": ("Partagée entre tous les jeux", "Compartilhado entre todos os jogos",
                                  "Compartida entre todos los juegos"),
     "Success": ("Succès", "Sucesso", "Éxito"),
-    "Trace": ("Trace", "Rasto", "Traza"),
+    "Trace": ("Trace", "Rastreamento", "Traza"),
     "Uncorrected (PAR 1:1)": ("Non corrigé (PAR 1:1)", "Sem correção (PAR 1:1)", "Sin corregir (PAR 1:1)"),
     "Warning": ("Avertissement", "Aviso", "Advertencia"),
     "xBR (No Edge Blending)": ("xBR (sans fondu des bords)", "xBR (sem mistura de arestas)",
@@ -641,13 +647,15 @@ VALUES = {
                                     "MMPX 3.0 (sin mezcla de bordes)"),
     "MMPX 3.2 (No Edge Blending)": ("MMPX 3.2 (sans fondu des bords)", "MMPX 3.2 (sem mistura de arestas)",
                                     "MMPX 3.2 (sin mezcla de bordes)"),
-    "100% (Default)": ("100 % (par défaut)", "100% (predefinição)", "100% (predeterminado)"),
+    "100% (Default)": ("100 % (par défaut)", "100% (padrão)", "100% (predeterminado)"),
 }
 
 opt("swanstation_GPU_AccurateBlending",
     ("Mélange précis", "Mistura precisa", "Mezcla precisa"),
     ("Mélange les pixels transparents comme la console, dans le shader, au lieu d'utiliser le mélange du GPU. Utilisé avec un seul échantillon MSAA et tant que le tampon de profondeur PGXP est désactivé. Uniquement avec le rendu matériel.",
-     "Mistura os píxeis transparentes como a consola, no shader, em vez de usar a mistura da GPU. É usada com uma amostra de MSAA e enquanto o buffer de profundidade PGXP estiver desativado. Só se aplica ao renderizador por hardware.",
+     "Mistura os pixels transparentes como o console, no shader, em vez de usar a mistura da GPU. É usada "
+     "com uma amostra de MSAA e enquanto o buffer de profundidade PGXP estiver desativado. Só se aplica ao "
+     "renderizador por hardware.",
      "Mezcla los píxeles transparentes como la consola, en el shader, en vez de usar la mezcla de la GPU. Se usa con una muestra de MSAA y mientras el búfer de profundidad de PGXP esté desactivado. Solo se aplica al renderizador por hardware."))
 opt("swanstation_GPU_CloseGaps",
     ("Combler les trous entre polygones", "Fechar as falhas entre polígonos", "Cerrar los huecos entre polígonos"),
@@ -657,7 +665,8 @@ opt("swanstation_GPU_CloseGaps",
 opt("swanstation_GPU_ExactLines",
     ("Lignes exactes", "Linhas exatas", "Líneas exactas"),
     ("Dessine les lignes comme le matériel de la console au lieu de les approximer. Uniquement avec le rendu matériel.",
-     "Desenha as linhas como o hardware da consola em vez de as aproximar. Só se aplica ao renderizador por hardware.",
+     "Desenha as linhas como o hardware do console em vez de as aproximar. Só se aplica ao renderizador "
+     "por hardware.",
      "Dibuja las líneas como el hardware de la consola en vez de aproximarlas. Solo se aplica al renderizador por hardware."))
 opt("swanstation_TextureReplacements_EnableTextureBlocks",
     ("Blocs de textures HD", "Blocos de texturas HD", "Bloques de texturas HD"),
@@ -667,7 +676,8 @@ opt("swanstation_TextureReplacements_EnableTextureBlocks",
 opt("swanstation_TextureReplacements_DumpTextureBlocks",
     ("Exporter les blocs de textures", "Exportar os blocos de texturas", "Volcar los bloques de texturas"),
     ("Écrit les blocs de textures que le jeu utilise, pour ceux qui créent des packs de textures. Ralentit le jeu tant que c'est activé.",
-     "Grava os blocos de texturas que o jogo usa, para quem cria pacotes de texturas. Torna o jogo mais lento enquanto estiver ativado.",
+     "Salva os blocos de texturas que o jogo usa, para quem cria pacotes de texturas. Torna o jogo mais "
+     "lento enquanto estiver ativado.",
      "Escribe los bloques de texturas que usa el juego, para quien hace paquetes de texturas. Ralentiza el juego mientras esté activado."))
 
 # Japanese text for the entries that have it (the rest keeps the English)
@@ -691,10 +701,10 @@ JA = {
 }
 
 GROUPS = {
-    "Console (Core)": ("Console (cœur)", "Consola (Núcleo)", "Consola (Núcleo)"),
+    "Console (Core)": ("Console (cœur)", "Console (Núcleo)", "Consola (Núcleo)"),
     "Enhancements (Core)": ("Améliorations (cœur)", "Melhorias (Núcleo)", "Mejoras (Núcleo)"),
-    "Display (Core)": ("Affichage (cœur)", "Ecrã (Núcleo)", "Pantalla (Núcleo)"),
-    "Controller ports (Core)": ("Ports manettes (cœur)", "Portas de comandos (Núcleo)", "Puertos de control (Núcleo)"),
+    "Display (Core)": ("Affichage (cœur)", "Tela (Núcleo)", "Pantalla (Núcleo)"),
+    "Controller ports (Core)": ("Ports manettes (cœur)", "Portas de controles (Núcleo)", "Puertos de control (Núcleo)"),
     "Advanced (Core)": ("Avancé (cœur)", "Avançado (Núcleo)", "Avanzado (Núcleo)"),
     "Inherited": ("Héritées", "Herdadas", "Heredadas"),
 }
@@ -708,11 +718,12 @@ OSD = {
         "Cambio de renderizador pendiente: reinicia el núcleo para aplicarlo."),
     "Resolution changed, updating system AV info...": (
         "Résolution modifiée, mise à jour des informations audio/vidéo...",
-        "Resolução alterada, a atualizar as informações de áudio e vídeo...",
+        "Resolução alterada, atualizando as informações de áudio e vídeo...",
         "Resolución cambiada, actualizando la información de audio y video..."),
     "Changing memory card 1 type will apply on core reload, to prevent save loss.": (
         "Le changement du type de carte mémoire 1 s'appliquera au rechargement du cœur, pour éviter de perdre des sauvegardes.",
-        "A mudança do tipo do cartão de memória 1 só se aplica ao recarregar o núcleo, para evitar perder gravações.",
+        "A mudança do tipo do cartão de memória 1 só se aplica ao recarregar o núcleo, para evitar perder "
+        "saves.",
         "El cambio del tipo de tarjeta de memoria 1 se aplicará al recargar el núcleo, para no perder partidas."),
     "Enabling of software renderer for readbacks pending. Please restart the core to apply.": (
         "Activation du rendu logiciel pour les lectures en attente. Redémarrez le cœur pour l'appliquer.",
@@ -733,47 +744,47 @@ OSD = {
         "No se pudo iniciar el sistema tras recrearlo."),
     "Failed to load memory save state, resetting.": (
         "Échec du chargement de l'état en mémoire, réinitialisation.",
-        "Falha ao carregar o estado em memória, a reiniciar.",
+        "Falha ao carregar o estado em memória, reiniciando.",
         "No se pudo cargar el estado en memoria, reiniciando."),
     "Failed to recreate GPU.": ("Échec de la recréation du GPU.", "Falha ao recriar o GPU.",
                                 "No se pudo recrear la GPU."),
     "Failed to save state before system recreation. Shutting down.": (
         "Échec de la sauvegarde de l'état avant la recréation du système. Arrêt.",
-        "Falha ao guardar o estado antes de recriar o sistema. A encerrar.",
+        "Falha ao salvar o estado antes de recriar o sistema. Encerrando.",
         "No se pudo guardar el estado antes de recrear el sistema. Cerrando."),
     "System failed to boot. The log may contain more information.": (
         "Le système n'a pas démarré. Le journal peut contenir plus d'informations.",
-        "O sistema não arrancou. O registo pode ter mais informações.",
+        "O sistema não iniciou. O registro pode ter mais informações.",
         "El sistema no arrancó. El registro puede tener más información."),
     "SSAA is not supported, using MSAA instead.": (
-        "Le SSAA n'est pas pris en charge, MSAA utilisé à la place.", "O SSAA não é suportado, a usar MSAA.",
+        "Le SSAA n'est pas pris en charge, MSAA utilisé à la place.", "O SSAA não é suportado, usando MSAA.",
         "SSAA no es compatible, se usa MSAA."),
     "Adaptive downsampling is not supported with the current renderer, using box filter instead.": (
         "Le sous-échantillonnage adaptatif n'est pas pris en charge par le rendu actuel, filtre box utilisé à la place.",
-        "A redução de amostragem adaptativa não é suportada pelo renderizador atual, a usar o filtro box.",
+        "A redução de amostragem adaptativa não é suportada pelo renderizador atual, usando o filtro box.",
         "La reducción de muestreo adaptativa no es compatible con el renderizador actual, se usa el filtro box."),
     "No GPU provided and none available, cannot create device": (
         "Aucun GPU fourni ni disponible, impossible de créer le périphérique",
         "Nenhum GPU fornecido nem disponível, não é possível criar o dispositivo",
         "No se proporcionó ninguna GPU y no hay ninguna disponible, no se puede crear el dispositivo"),
     "%ux MSAA is not supported, using %ux instead.": (
-        "Le MSAA %ux n'est pas pris en charge, %ux utilisé à la place.", "O MSAA %ux não é suportado, a usar %ux.",
+        "Le MSAA %ux n'est pas pris en charge, %ux utilisé à la place.", "O MSAA %ux não é suportado, usando %ux.",
         "MSAA %ux no es compatible, se usa %ux."),
     "Controller %u switched to analog mode.": ("Manette %u passée en mode analogique.",
-                                               "Comando %u mudou para o modo analógico.",
+                                               "Controle %u mudou para o modo analógico.",
                                                "Control %u cambió a modo analógico."),
     "Controller %u switched to digital mode.": ("Manette %u passée en mode numérique.",
-                                                "Comando %u mudou para o modo digital.",
+                                                "Controle %u mudou para o modo digital.",
                                                 "Control %u cambió a modo digital."),
     "Controller %u is locked to analog mode by the game.": (
         "Manette %u verrouillée en mode analogique par le jeu.",
-        "Comando %u bloqueado no modo analógico pelo jogo.", "Control %u bloqueado en modo analógico por el juego."),
+        "Controle %u bloqueado no modo analógico pelo jogo.", "Control %u bloqueado en modo analógico por el juego."),
     "Controller %u is locked to digital mode by the game.": (
         "Manette %u verrouillée en mode numérique par le jeu.",
-        "Comando %u bloqueado no modo digital pelo jogo.", "Control %u bloqueado en modo digital por el juego."),
+        "Controle %u bloqueado no modo digital pelo jogo.", "Control %u bloqueado en modo digital por el juego."),
     "Failed to initialize %s renderer, falling back to software renderer.": (
         "Échec de l'initialisation du rendu %s, retour au rendu logiciel.",
-        "Falha ao iniciar o renderizador %s, a usar o renderizador por software.",
+        "Falha ao iniciar o renderizador %s, usando o renderizador por software.",
         "No se pudo iniciar el renderizador %s, se usa el renderizador por software."),
     "Failed to open disc image '%s': %s.": (
         "Échec de l'ouverture de l'image disque '%s' : %s.", "Falha ao abrir a imagem de disco '%s': %s.",
@@ -782,7 +793,8 @@ OSD = {
                                  "Disco '%s' (%s) insertado."),
     "WARNING: Running libcrypt-protected game %s (%s) without an SBI file. The game will likely not run correctly. See the README for how to add an SBI file.": (
         "AVERTISSEMENT : jeu protégé par libcrypt %s (%s) lancé sans fichier SBI. Le jeu ne fonctionnera probablement pas correctement. Voir le README pour ajouter un fichier SBI.",
-        "AVISO: a executar o jogo protegido por libcrypt %s (%s) sem ficheiro SBI. O jogo provavelmente não funcionará bem. Consulte o README para saber como adicionar um ficheiro SBI.",
+        "AVISO: executando o jogo protegido por libcrypt %s (%s) sem arquivo SBI. O jogo provavelmente não "
+        "funcionará bem. Consulte o README para saber como adicionar um arquivo SBI.",
         "ADVERTENCIA: se ejecuta el juego protegido con libcrypt %s (%s) sin un archivo SBI. Es probable que el juego no funcione bien. Consulta el README para saber cómo agregar un archivo SBI."),
     "Failed to switch to subimage %u in '%s': %s": (
         "Échec du passage à la sous-image %u dans '%s' : %s", "Falha ao mudar para a subimagem %u em '%s': %s",
@@ -809,9 +821,9 @@ OSD = {
         "Échec du passage à la sous-image %u de l'image CD '%s' utilisée par l'état : %s.",
         "Falha ao mudar para a subimagem %u da imagem de CD '%s' usada pelo estado: %s.",
         "No se pudo cambiar a la subimagen %u de la imagen de CD '%s' usada por el estado: %s."),
-    "Failed to load EXE file '%s'": ("Échec du chargement du fichier EXE '%s'", "Falha ao carregar o ficheiro EXE '%s'",
+    "Failed to load EXE file '%s'": ("Échec du chargement du fichier EXE '%s'", "Falha ao carregar o arquivo EXE '%s'",
                                      "No se pudo cargar el archivo EXE '%s'"),
-    "Failed to load PSF file '%s'": ("Échec du chargement du fichier PSF '%s'", "Falha ao carregar o ficheiro PSF '%s'",
+    "Failed to load PSF file '%s'": ("Échec du chargement du fichier PSF '%s'", "Falha ao carregar o arquivo PSF '%s'",
                                      "No se pudo cargar el archivo PSF '%s'"),
     "ERROR: %s": ("ERREUR : %s", "ERRO: %s", "ERROR: %s"),
     "Unknown save state compression type %u": (
@@ -820,7 +832,7 @@ OSD = {
 }
 
 # The game-settings notes the core joins into one message, "A. B. C. ": each sentence is translated alone.
-_GAME = (" par les réglages du jeu.", " pelas definições do jogo.", " por los ajustes del juego.")
+_GAME = (" par les réglages du jeu.", " pelas configurações do jogo.", " por los ajustes del juego.")
 for en, fr, pt, es in (
     ("CPU interpreter forced", "Interpréteur CPU imposé", "Interpretador do CPU forçado", "Intérprete de CPU forzado"),
     ("Software renderer forced", "Rendu logiciel imposé", "Renderizador por software forçado",
@@ -830,7 +842,7 @@ for en, fr, pt, es in (
     ("Upscaling disabled", "Mise à l'échelle désactivée", "Ampliação desativada", "Escalado desactivado"),
     ("Scaled dithering disabled", "Tramage à l'échelle désactivé", "Dithering escalado desativado",
      "Dithering escalado desactivado"),
-    ("Widescreen hack disabled", "Hack écran large désactivé", "Hack de ecrã panorâmico desativado",
+    ("Widescreen hack disabled", "Hack écran large désactivé", "Hack de tela panorâmica desativado",
      "Hack de pantalla ancha desactivado"),
     ("Forcing NTSC Timings disallowed", "Le forçage du timing NTSC est interdit",
      "Forçar a temporização NTSC não é permitido", "Forzar la temporización NTSC no está permitido"),
@@ -838,9 +850,9 @@ for en, fr, pt, es in (
      "Correção de geometria PGXP desativada", "Corrección de geometría PGXP desactivada"),
     ("PGXP culling disabled", "Culling PGXP désactivé", "Culling PGXP desativado", "Culling PGXP desactivado"),
     ("PGXP perspective corrected textures disabled", "Textures PGXP corrigées en perspective désactivées",
-     "Texturas PGXP com perspetiva correta desativadas", "Texturas PGXP con perspectiva correcta desactivadas"),
+     "Texturas PGXP com perspectiva correta desativadas", "Texturas PGXP con perspectiva correcta desactivadas"),
     ("PGXP perspective corrected colors disabled", "Couleurs PGXP corrigées en perspective désactivées",
-     "Cores PGXP com perspetiva correta desativadas", "Colores PGXP con perspectiva correcta desactivados"),
+     "Cores PGXP com perspectiva correta desativadas", "Colores PGXP con perspectiva correcta desactivados"),
     ("PGXP vertex cache forced", "Cache de sommets PGXP imposé", "Cache de vértices PGXP forçada",
      "Caché de vértices PGXP forzada"),
     ("PGXP CPU mode forced", "Mode CPU PGXP imposé", "Modo CPU PGXP forçado", "Modo CPU de PGXP forzado"),
@@ -858,7 +870,7 @@ for en, fr, pt, es in (
     OSD[en + " by game settings."] = (fr + _GAME[0], pt + _GAME[1], es + _GAME[2])
 OSD["Using software renderer for readbacks based on game settings."] = (
     "Rendu logiciel utilisé pour les lectures selon les réglages du jeu.",
-    "A usar o renderizador por software para leituras segundo as definições do jogo.",
+    "Usando o renderizador por software para leituras segundo as configurações do jogo.",
     "Se usa el renderizador por software para lecturas según los ajustes del juego.")
 
 
@@ -878,7 +890,7 @@ def pattern_value(text):
         return (f"{n}x (vitesse {spd})", f"{n}x (velocidade {spd})", f"{n}x (velocidad {spd})")
     m = re.fullmatch(r"([\d.]+) pixels", text)
     if m:
-        return (f"{m.group(1)} pixels", f"{m.group(1)} pixéis", f"{m.group(1)} píxeles")
+        return (f"{m.group(1)} pixels", f"{m.group(1)} pixels", f"{m.group(1)} píxeles")
     return None
 
 

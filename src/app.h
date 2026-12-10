@@ -62,6 +62,10 @@ typedef struct
 extern App app;
 
 void app_toast(const char *message); /* translated, shown for 2.5 s */
+/* A question over the screen: `title` and `message` (translated), X `yes` runs `action`, Circle leaves it (main.c) */
+void app_confirm_open(int icon, const char *title, const char *message, const char *yes, void (*action)(void));
+/* Settings > System > Reset to Factory Settings: asks first, then every setting the factory's (main.c) */
+void app_factory_reset_ask(void);
 void app_nfs_notify(void); /* the next NFS mount says in a notice how it went */
 void app_toast_for(const char *message, float seconds); /* the same, for a chosen time */
 void app_draw_toast(void);
@@ -99,6 +103,11 @@ void app_restart_covers(void);
 int app_nav_pad(void);
 /* resume: continue from the quick-resume save */
 void app_start_game(int index, bool resume);
+#if defined(STATION_EMBEDDED)
+/* The next app_start_game hands the host this file instead of the game's own: the set picked in its version menu
+ * (NULL: the game's own) */
+void app_embedded_set(const char *path);
+#endif
 /* X on a game that stands for a disc in the drive not in the library yet: asks about it again (true: nothing else starts) */
 bool app_disc_pending(int index);
 /* Boots the console's BIOS with no disc (Settings > System > Start BIOS) */

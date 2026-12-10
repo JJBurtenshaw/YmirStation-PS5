@@ -34,6 +34,7 @@ void app_toast_for(const char *message, float seconds); /* the same, for a chose
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #if defined(STATION_PCE) || defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR) || defined(STATION_SNES)
 #include <ctype.h>
 #include <dirent.h>
@@ -42,9 +43,13 @@ void app_toast_for(const char *message, float seconds); /* the same, for a chose
 #if defined(STATION_MD)
 #include "../library.h"
 #endif
-#if defined(STATION_EMU_THREAD)
-#include <pthread.h>
+#if defined(STATION_VB)
+#include "stereo.h"
 #endif
+#if defined(STATION_MD) && defined(STATION_VR)
+#include "vr_eyes.h"
+#endif
+#include <pthread.h> /* the emulation thread (STATION_EMU_THREAD), the memory card's writer */
 
 #include "../../third_party/miniz/miniz.h"
 #include <dirent.h>
@@ -405,6 +410,10 @@ bool md_retro_serialize(void *, size_t);
 bool md_retro_unserialize(const void *, size_t);
 void *md_retro_get_memory_data(unsigned);
 size_t md_retro_get_memory_size(unsigned);
+/* MegaStation's own (cores/blastem/patches/0014): the Sega VR headset in port 2 */
+int md_retro_segavr_frame_eye(void);
+bool md_retro_segavr_waiting(void);
+void md_retro_segavr_set_head(float, float);
 void md_retro_cheat_reset(void);
 void md_retro_cheat_set(unsigned, bool, const char *);
 static const CoreApi BLASTEM = CORE_API("BlastEm", md_);
@@ -435,6 +444,190 @@ void sn_retro_cheat_reset(void);
 void sn_retro_cheat_set(unsigned, bool, const char *);
 static const CoreApi BSNES = CORE_API("bsnes", sn_);
 #define APP_CORE (&BSNES)
+#elif defined(STATION_VB)
+/* RedStation: Beetle VB, Mednafen's Virtual Boy emulator (tools/build-beetle-vb.sh), its libretro core renamed
+ * vb_retro_*. It draws in software, both eyes side by side in white (apply_vb_options): src/core/stereo.c makes what's
+ * shown from them (video_cb). */
+void vb_retro_set_environment(retro_environment_t);
+void vb_retro_set_video_refresh(retro_video_refresh_t);
+void vb_retro_set_audio_sample(retro_audio_sample_t);
+void vb_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void vb_retro_set_input_poll(retro_input_poll_t);
+void vb_retro_set_input_state(retro_input_state_t);
+void vb_retro_init(void);
+void vb_retro_deinit(void);
+bool vb_retro_load_game(const struct retro_game_info *);
+void vb_retro_unload_game(void);
+void vb_retro_get_system_av_info(struct retro_system_av_info *);
+void vb_retro_set_controller_port_device(unsigned, unsigned);
+void vb_retro_run(void);
+void vb_retro_reset(void);
+size_t vb_retro_serialize_size(void);
+bool vb_retro_serialize(void *, size_t);
+bool vb_retro_unserialize(const void *, size_t);
+void *vb_retro_get_memory_data(unsigned);
+size_t vb_retro_get_memory_size(unsigned);
+void vb_retro_cheat_reset(void);
+void vb_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi BEETLE_VB = CORE_API("Beetle VB", vb_);
+#define APP_CORE (&BEETLE_VB)
+#elif defined(STATION_STEREO)
+/* StereoStation: three emulators, the game's file choosing (stereo_core_for): Gearsystem, the Master System emulator
+ * (tools/build-gearsystem.sh, sm_retro_*: the SegaScope 3-D Glasses, both eyes side by side), Mesen, the NES one
+ * (tools/build-mesen.sh, ns_retro_*: the Famicom 3D System, the eye of each frame: cores/mesen/patches), and MAME for
+ * the arcade's four stereoscopic games (tools/build-mame.sh, ma_retro_*: the eye of each frame from their glasses'
+ * shutters, or Wyvern F-0's two monitors side by side: cores/mame/patches). All draw in software, through video_cb;
+ * the eyes are src/core/stereo_rgb.c's. */
+void sm_retro_set_environment(retro_environment_t);
+void sm_retro_set_video_refresh(retro_video_refresh_t);
+void sm_retro_set_audio_sample(retro_audio_sample_t);
+void sm_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void sm_retro_set_input_poll(retro_input_poll_t);
+void sm_retro_set_input_state(retro_input_state_t);
+void sm_retro_init(void);
+void sm_retro_deinit(void);
+bool sm_retro_load_game(const struct retro_game_info *);
+void sm_retro_unload_game(void);
+void sm_retro_get_system_av_info(struct retro_system_av_info *);
+void sm_retro_set_controller_port_device(unsigned, unsigned);
+void sm_retro_run(void);
+void sm_retro_reset(void);
+size_t sm_retro_serialize_size(void);
+bool sm_retro_serialize(void *, size_t);
+bool sm_retro_unserialize(const void *, size_t);
+void *sm_retro_get_memory_data(unsigned);
+size_t sm_retro_get_memory_size(unsigned);
+void sm_retro_cheat_reset(void);
+void sm_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi GEARSYSTEM = CORE_API("Gearsystem", sm_);
+void ns_retro_set_environment(retro_environment_t);
+void ns_retro_set_video_refresh(retro_video_refresh_t);
+void ns_retro_set_audio_sample(retro_audio_sample_t);
+void ns_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void ns_retro_set_input_poll(retro_input_poll_t);
+void ns_retro_set_input_state(retro_input_state_t);
+void ns_retro_init(void);
+void ns_retro_deinit(void);
+bool ns_retro_load_game(const struct retro_game_info *);
+void ns_retro_unload_game(void);
+void ns_retro_get_system_av_info(struct retro_system_av_info *);
+void ns_retro_set_controller_port_device(unsigned, unsigned);
+void ns_retro_run(void);
+void ns_retro_reset(void);
+size_t ns_retro_serialize_size(void);
+bool ns_retro_serialize(void *, size_t);
+bool ns_retro_unserialize(const void *, size_t);
+void *ns_retro_get_memory_data(unsigned);
+size_t ns_retro_get_memory_size(unsigned);
+void ns_retro_cheat_reset(void);
+void ns_retro_cheat_set(unsigned, bool, const char *);
+int ns_retro_glasses_frame_eye(void); /* StereoStation's own: the Famicom 3D System's eye for the last frame (-1 both) */
+static const CoreApi MESEN = CORE_API("Mesen", ns_);
+void ma_retro_set_environment(retro_environment_t);
+void ma_retro_set_video_refresh(retro_video_refresh_t);
+void ma_retro_set_audio_sample(retro_audio_sample_t);
+void ma_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void ma_retro_set_input_poll(retro_input_poll_t);
+void ma_retro_set_input_state(retro_input_state_t);
+void ma_retro_init(void);
+void ma_retro_deinit(void);
+bool ma_retro_load_game(const struct retro_game_info *);
+void ma_retro_unload_game(void);
+void ma_retro_get_system_av_info(struct retro_system_av_info *);
+void ma_retro_set_controller_port_device(unsigned, unsigned);
+void ma_retro_run(void);
+void ma_retro_reset(void);
+size_t ma_retro_serialize_size(void);
+bool ma_retro_serialize(void *, size_t);
+bool ma_retro_unserialize(const void *, size_t);
+void *ma_retro_get_memory_data(unsigned);
+size_t ma_retro_get_memory_size(unsigned);
+void ma_retro_cheat_reset(void);
+void ma_retro_cheat_set(unsigned, bool, const char *);
+int ma_retro_glasses_frame_eye(void); /* StereoStation's own: the shutter glasses' eye for the last frame (-1 both, -2
+                                       * both side by side: Wyvern F-0's two monitors) */
+static const CoreApi MAME = CORE_API("MAME", ma_);
+#define STEREO_MAME (core == &MAME)
+#define APP_CORE (&GEARSYSTEM)
+#include "stereo_rgb.h"
+#include "stereo_titles.h"
+static int stereo_format = RETRO_PIXEL_FORMAT_0RGB1555; /* the core's own: the frames reach the rest as XRGB8888 */
+/* how far the core asks its frames turned (RETRO_ENVIRONMENT_SET_ROTATION: quarter turns anticlockwise): MAME for a
+ * vertical arcade game (Wyvern F-0); turned in stereo_frame, before the eyes */
+static unsigned stereo_rotation;
+/* an arcade game's zip, by MAME's name for it (the zip as it is, never unpacked: MAME reads its ROMs and their
+ * parent's, tceptor.zip for 3-D Thunder Ceptor II, from the zips themselves) */
+static bool stereo_arcade(const char *path)
+{
+    return stereo_arcade_set(path) != NULL; /* (src/core/stereo_titles.h) */
+}
+
+/* the core for a game: MAME for the arcade's, Mesen for the NES's and the Famicom Disk System's files, Gearsystem for
+ * the rest */
+static const CoreApi *stereo_core_for(const char *path)
+{
+    const char *ext = path_ext(path);
+    if (stereo_arcade(path))
+        return &MAME;
+    return !str_icmp(ext, "nes") || !str_icmp(ext, "fds") || !str_icmp(ext, "unf") || !str_icmp(ext, "unif")
+               ? &MESEN
+               : &GEARSYSTEM;
+}
+/* The 3D games that start in 2D, put in 3D as soon as they can be (Settings has no switch: StereoStation is for their
+ * 3D). Found by the game's file name, as the shelf shows it; each game's RAM flag found on the PC
+ * (tests/stereo_cores_test.c: STEREO_RAM before and after the game's own switch, STEREO_POKE to check it):
+ *  - Rad Racer and Highway Star: Select during a race; $E0 ($FF: 3D), only while $33 isn't 0 (a race: 1 as it starts,
+ *    2 while driving; 0 for the menus and the course map, which draw garbage with it set)
+ *  - 3-D WorldRunner, Tobidase Daisakusen and JJ (Tobidase Daisakusen Part II): Select during play; $2A 1 (the title
+ *    and the demo are unaffected)
+ *  - Famicom Grand Prix II: 3D Hot Rally: Select during a race; $32 and $33 1. Its status bar (rows 184 on) is drawn
+ *    in the right eye's frames only, the left eye's black there: the left eye gets the right's
+ *  - Line of Fire: 1 and 2 held as the console starts (its hidden 3D mode)
+ *  - Fuuun Shourin Ken: Ankoku no Maou: A held while Start is pressed on its title screen; $C6 1 (from the start: its
+ *    intro, title and story screens unaffected)
+ *  - Orb-3D: no switch; its glasses' tinted right lens (the Pulfrich effect): the right eye 2 frames behind */
+typedef struct
+{
+    const char *name, *except; /* in the file's name (lower case, '_' as ' '), and not with `except` */
+    int addr, value, addr2;    /* the RAM kept at `value` (and addr2 too, if not -1); addr -1: none */
+    int if_addr, if_value;     /* only while the RAM at if_addr is if_value, or isn't 0 if if_value is -1 (else 0);
+                                * if_addr -1: always */
+    int hold_frames;           /* buttons 1 and 2 held this many frames from the start */
+    int delay;                 /* Pulfrich: the right eye this many frames behind */
+    int shared_from;           /* the rows from here down drawn in the right eye's frames only: the left eye gets them
+                                * too (0: none) */
+} StereoGame;
+static const StereoGame STEREO_GAMES[] = {
+    {"rad racer", " ii", 0xE0, 0xFF, -1, 0x33, -1, 0, 0, 0},
+    {"highway star", NULL, 0xE0, 0xFF, -1, 0x33, -1, 0, 0, 0},
+    {"worldrunner", NULL, 0x2A, 1, -1, -1, 0, 0, 0, 0},
+    {"world runner", NULL, 0x2A, 1, -1, -1, 0, 0, 0, 0},
+    {"tobidase daisakusen", NULL, 0x2A, 1, -1, -1, 0, 0, 0, 0}, /* (Part II, JJ, too) */
+    {"hot rally", NULL, 0x32, 1, 0x33, -1, 0, 0, 0, 184}, /* its status bar, in the right eye's frames only */
+    {"line of fire", NULL, -1, 0, -1, -1, 0, 90, 0, 0},
+    {"ankoku no maou", NULL, 0xC6, 1, -1, -1, 0, 0, 0, 0},
+    {"orb-3d", NULL, -1, 0, -1, -1, 0, 0, 2, 0},
+    {"orb 3d", NULL, -1, 0, -1, -1, 0, 0, 2, 0},
+};
+static const StereoGame *stereo_game; /* the game running's, or NULL */
+static bool stereo_sbs;               /* Gearsystem's last frame held both eyes side by side */
+static bool stereo_pair;              /* MAME's last frame held both eyes side by side (Wyvern F-0's two monitors) */
+static int stereo_frames;             /* frames since it started */
+
+static const StereoGame *stereo_game_for(const char *path)
+{
+    char lower[256];
+    size_t n = 0;
+    const char *base = strrchr(path, '/');
+    for (const char *p = base ? base + 1 : path; *p && n + 1 < sizeof(lower); ++p)
+        lower[n++] = *p == '_' ? ' ' : (char)tolower((unsigned char)*p);
+    lower[n] = '\0';
+    for (size_t i = 0; i < sizeof(STEREO_GAMES) / sizeof(STEREO_GAMES[0]); ++i)
+        if (strstr(lower, STEREO_GAMES[i].name) && !(STEREO_GAMES[i].except && strstr(lower, STEREO_GAMES[i].except)))
+            return &STEREO_GAMES[i];
+    return NULL;
+}
+
 #elif defined(STATION_TEST_CORE)
 /* StubStation, and a new system until its emulator is in: the built-in test core (src/core/stub_core.c),
  * stub_retro_*. The emulator takes its place:
@@ -468,6 +661,36 @@ static const CoreApi STUB = CORE_API("Stub", stub_);
 #endif
 
 static const CoreApi *core = APP_CORE;
+#if defined(STATION_STEREO)
+/* before each frame: the game's 3D kept on */
+static void stereo_game_frame(void)
+{
+    const StereoGame *g = stereo_game;
+    if (stereo_frames < 1000000)
+        ++stereo_frames;
+    if (!g || g->addr < 0)
+        return;
+    uint8_t *ram = core->get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+    const size_t size = core->get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    if (!ram || (size_t)g->addr >= size || (g->addr2 >= 0 && (size_t)g->addr2 >= size) ||
+        (g->if_addr >= 0 && (size_t)g->if_addr >= size))
+        return;
+    const bool off = g->if_addr >= 0 && (g->if_value < 0 ? !ram[g->if_addr] : ram[g->if_addr] != g->if_value);
+    const uint8_t v = off ? 0 : (uint8_t)g->value;
+    ram[g->addr] = v;
+    if (g->addr2 >= 0)
+        ram[g->addr2] = v;
+}
+#endif
+
+/* a frame of the game (StereoStation: its 3D kept on first) */
+static void run_core(void)
+{
+#if defined(STATION_STEREO)
+    stereo_game_frame();
+#endif
+    core->run();
+}
 
 typedef struct
 {
@@ -485,6 +708,10 @@ static char loading_path[SwanStationPS5_PATH_MAX];
 static bool sbi_missing; /* the core refused the disc: a libcrypt game with no SBI file */
 extern const Paths *app_paths(void);
 static PadState pad_state[SwanStationPS5_MAX_PADS];
+#if defined(STATION_VB)
+static int vb_right_dpad; /* Settings > Controls > Right D-pad: 0 the right stick, 1 the face buttons */
+static int vb_ab;         /* with the face buttons as the right D-pad, where A, B, L and R go (input_state_cb) */
+#endif
 #if defined(STATION_PCE)
 static bool pce_six_button; /* Settings > Controls > Six-button pad */
 static bool pce_turbo;      /* Turbo buttons (the two-button pad's) */
@@ -1554,6 +1781,10 @@ static bool md_prepare_bios(const char *game_path, char *error, size_t error_siz
 }
 
 static int gun_device; /* (below: host_set_gun) */
+#if defined(STATION_VR)
+static bool segavr; /* the Sega VR headset in port 2 (host_set_segavr) */
+static void segavr_set_shift(int pixels); /* Settings > PS VR2 > Eye alignment (Nuclear Rush) */
+#endif
 
 /* MegaStation: BlastEm's options (libblastem.c); the rest stay its defaults (the model, the region from the game) */
 static void apply_md_options(const Settings *s)
@@ -1562,6 +1793,15 @@ static void apply_md_options(const Settings *s)
     /* six-button pads (a few early three-button games misread one: a setting for those can follow); a light gun in
      * port 2 instead of the second pad (cores/blastem/patches: the Menacer and the Justifier), aimed by player 1 */
     set_option("blastem_io_1", "gamepad6.1");
+#if defined(STATION_VR)
+    segavr_set_shift(s->stereo_shift);
+    /* the Sega VR headset in port 2 instead, for a game made for it played with PS VR2 on (host_set_segavr) */
+    if (segavr)
+    {
+        set_option("blastem_io_2", "segavr");
+        return;
+    }
+#endif
     set_option("blastem_io_2", gun_device == 1 ? "menacer" : gun_device == 2 ? "justifier" : "gamepad6.2");
 }
 #elif defined(STATION_SNES)
@@ -1595,6 +1835,70 @@ static void apply_snes_options(const Settings *s)
     set_option("bsnes_blur_emulation", s->snes_blur ? "ON" : "OFF");
     set_option("bsnes_video_filter", "None");
     set_option("bsnes_aspect_ratio", aspects[(unsigned)s->snes_aspect % 4]);
+}
+#elif defined(STATION_STEREO)
+/* StereoStation: Gearsystem's SegaScope 3-D Glasses always give both eyes, side by side, untouched (the TV's view and
+ * the headset are src/core/stereo_rgb.c's); Mesen's own defaults (its Famicom 3D System's eye: cores/mesen/patches) */
+static void stereo_refresh(void);
+static const char *stereo_log_name(void);
+static void apply_stereo_options(const Settings *s)
+{
+    set_option("gearsystem_glasses", "Side by Side (Full)");
+    set_option("gearsystem_glasses_swap", "Disabled");
+    set_option("gearsystem_aspect_ratio", "4:3 DAR"); /* each eye's picture as on a TV, whatever the game's width */
+    set_option("gearsystem_hide_left_bar", "Auto"); /* the blank column a game keeps at its left (to hide its
+                                                    * scrolling) cut off: the picture clean to its edges, in 3D */
+    set_option("mesen_fdsautoinsertdisk", "enabled"); /* Disk System games: the side the game asks for, put in for you */
+    /* their loading and disk changes at ten times the speed (Mesen runs 10 frames for each one shown meanwhile) */
+    set_option("mesen_fdsfastforwardload", s->fds_fast_load ? "enabled" : "disabled");
+    /* MAME: the arcade game in the zip, by the zip's name, straight away; nothing of its own on screen, no files of
+     * its own read (its .ini and .cfg); its own threads off (the frame is whole when retro_run returns, its eye with it);
+     * a vertical game turned by the app (RETRO_ENVIRONMENT_SET_ROTATION) */
+    set_option("mame_media_type", "rom");
+    set_option("mame_softlists_enable", "disabled");
+    set_option("mame_softlists_auto_media", "disabled");
+    set_option("mame_boot_to_bios", "disabled");
+    set_option("mame_boot_to_osd", "disabled");
+    set_option("mame_read_config", "disabled");
+    set_option("mame_write_config", "disabled");
+    set_option("mame_mame_paths_enable", "disabled");
+    set_option("mame_cheats_enable", "disabled");
+    set_option("mame_auto_save", "disabled");
+    set_option("mame_throttle", "disabled");
+    set_option("mame_thread_mode", "disabled");
+    set_option("mame_alternate_renderer", "disabled");
+    set_option("mame_rotation_mode", "libretro");
+    /* the Light Phaser: aimed as a light gun (input_state_cb), and its crosshair drawn by Gearsystem into each eye's
+     * picture, so it shows in the headset too (the app's own is drawn over the TV's picture only) */
+    static const char *const phaser_colours[] = {"White", "Red", "Green", "Yellow", "Cyan", "Magenta"};
+    set_option("gearsystem_lightgun_input", "Light Gun");
+    set_option("gearsystem_lightgun_crosshair", s->crosshair > 0 ? "Enabled" : "Disabled");
+    set_option("gearsystem_lightgun_shape", s->crosshair == 2 || s->crosshair == 4 ? "Square" : "Cross");
+    set_option("gearsystem_lightgun_color", phaser_colours[(unsigned)s->crosshair_colour % 6]);
+    if (stereo_rgb_set_shift(s->stereo_shift))
+    {
+        stereo_refresh(); /* the eyes moved: shown at once, paused too */
+        SwanStationPS5_log("3D: eye alignment %+d px (%s)", s->stereo_shift, stereo_log_name());
+    }
+}
+#elif defined(STATION_VB)
+/* RedStation: Beetle VB's options (libretro.cpp, check_variables). The accurate CPU (its pipeline timed instruction by
+ * instruction), and always both eyes, side by side with no gap, in white: each pixel is just how bright that LED is.
+ * The colour, the 3D view and the headset are src/core/stereo.c's, never the core's, so none of them needs a restart
+ * or changes how the game runs. Its own OpenGL VR view off (vb_vr): the app shows the eyes itself. */
+static void apply_vb_options(const Settings *s);
+static void apply_vb_options(const Settings *s)
+{
+    vb_right_dpad = s->vb_right_dpad;
+    vb_ab = s->vb_ab;
+    set_option("vb_cpu_emulation", "accurate");
+    set_option("vb_3dmode", "side-by-side");
+    set_option("vb_sidebyside_separation", "0");
+    set_option("vb_color_mode", "black & white");
+    set_option("vb_anaglyph_preset", "disabled");
+    set_option("vb_vr", "disabled");
+    set_option("vb_right_analog_to_digital", "disabled"); /* the right stick is the right D-pad: input_state_cb */
+    set_option("vb_opposite_directions", "disabled");
 }
 #endif
 
@@ -1816,6 +2120,18 @@ static void apply_settings_to_options(const Settings *s)
     if (core == &BSNES)
     {
         apply_snes_options(s);
+        return;
+    }
+#elif defined(STATION_VB)
+    if (core == &BEETLE_VB)
+    {
+        apply_vb_options(s);
+        return;
+    }
+#elif defined(STATION_STEREO)
+    if (core == &GEARSYSTEM || core == &MESEN || STEREO_MAME)
+    {
+        apply_stereo_options(s);
         return;
     }
 #endif
@@ -2198,11 +2514,21 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
         *(bool *)data = options_dirty;
         options_dirty = false;
         return true;
+#if defined(STATION_STEREO)
+    case RETRO_ENVIRONMENT_SET_ROTATION:
+        stereo_rotation = *(const unsigned *)data & 3u;
+        return true;
+#endif
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
     {
         enum retro_pixel_format fmt = *(const enum retro_pixel_format *)data;
         if (fmt > RETRO_PIXEL_FORMAT_RGB565)
             return false;
+#if defined(STATION_STEREO)
+        stereo_format = fmt; /* converted to XRGB8888 with the eyes (src/core/stereo_rgb.c) */
+        pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
+        return true;
+#endif
         pixel_format = fmt;
         return true;
     }
@@ -2408,9 +2734,209 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
     }
 }
 
+#if defined(STATION_MD) && defined(STATION_VR)
+/* MegaStation in a PS VR2 headset (host_set_vr): each frame of the game into the headset's eyes (src/core/vr_eyes.c),
+ * both eyes the same picture; with the Sega VR headset (Nuclear Rush), the eye BlastEm says the frame is for. */
+static bool vr_feed;
+static float segavr_right, segavr_up;
+
+void host_set_vr(bool on)
+{
+    if (vr_feed && !on)
+        vr_eyes_clear();
+    vr_feed = on;
+}
+
+void host_set_segavr(bool on)
+{
+    segavr = on;
+}
+
+bool host_segavr(void)
+{
+    return segavr;
+}
+
+bool host_segavr_waiting(void)
+{
+    return segavr && loaded && md_retro_segavr_waiting();
+}
+
+void host_segavr_head(float right, float up)
+{
+    segavr_right = right, segavr_up = up;
+}
+
+/* Eye alignment, with the Sega VR headset: each eye's picture moved sideways, the left eye's left by half the shift and
+ * the right eye's right by the rest (+: apart), the uncovered edge black; each eye's last frame kept, to move it again
+ * while paused */
+#define SEGAVR_MAX_W 512
+#define SEGAVR_MAX_H 512
+static int segavr_shift;
+static uint32_t segavr_last[2][SEGAVR_MAX_W * SEGAVR_MAX_H], segavr_moved[SEGAVR_MAX_W * SEGAVR_MAX_H];
+static unsigned segavr_w[2], segavr_h[2];
+
+static void segavr_put(int eye)
+{
+    const unsigned w = segavr_w[eye], h = segavr_h[eye];
+    if (!w || !h)
+        return;
+    const int a = segavr_shift / 2, dx = eye == 0 ? -a : segavr_shift - a;
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x)
+        {
+            const int from = (int)x - dx;
+            segavr_moved[y * w + x] = from >= 0 && from < (int)w ? segavr_last[eye][y * w + (unsigned)from] : 0;
+        }
+    vr_eyes_put(eye, segavr_moved, w, h, w * 4u);
+}
+
+static void segavr_set_shift(int pixels)
+{
+    pixels = pixels < -24 ? -24 : pixels > 24 ? 24 : pixels;
+    if (pixels == segavr_shift)
+        return;
+    segavr_shift = pixels;
+    {
+        const char *slash = strrchr(loading_path, '/');
+        SwanStationPS5_log("Sega VR: eye alignment %+d px (%s)", pixels,
+                           loading_path[0] ? (slash ? slash + 1 : loading_path) : "no game");
+    }
+    if (segavr && vr_feed)
+        for (int e = 0; e < 2; ++e)
+            segavr_put(e); /* shown at once, paused too */
+}
+
+/* a frame of the game: into the headset; the right eye's kept off the TV, which shows the left eye's (the Sega VR's
+ * eyes alternate, so the TV would flicker between them) */
+static const void *vr_frame(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    if (!data || data == RETRO_HW_FRAME_BUFFER_VALID || pixel_format != RETRO_PIXEL_FORMAT_XRGB8888)
+        return data;
+    const int eye = segavr ? md_retro_segavr_frame_eye() : -1;
+    if (vr_feed && eye >= 0 && width <= SEGAVR_MAX_W && height <= SEGAVR_MAX_H)
+    {
+        for (unsigned y = 0; y < height; ++y)
+            memcpy(&segavr_last[eye][y * width], (const uint8_t *)data + y * pitch, width * 4u);
+        segavr_w[eye] = width, segavr_h[eye] = height;
+        if (segavr_shift)
+            segavr_put(eye);
+        else
+            vr_eyes_put(eye, data, width, height, pitch);
+    }
+    else if (vr_feed)
+        vr_eyes_put(eye, data, width, height, pitch);
+    return eye == 1 ? NULL : data;
+}
+#endif
+
+#if defined(STATION_STEREO)
+/* the core's frame turned as it asked (stereo_rotation, anticlockwise), in its own pixel format */
+static const void *stereo_turn(const void *data, unsigned *width, unsigned *height, size_t *pitch)
+{
+    static uint8_t *turned;
+    static size_t turned_size;
+    const unsigned w = *width, h = *height, r = stereo_rotation;
+    const size_t bpp = stereo_format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
+    if (!r || !w || !h)
+        return data;
+    if (turned_size < (size_t)w * h * bpp)
+    {
+        free(turned);
+        turned_size = (size_t)w * h * bpp;
+        if (!(turned = malloc(turned_size)))
+        {
+            turned_size = 0;
+            return data;
+        }
+    }
+    const unsigned tw = r == 2 ? w : h, th = r == 2 ? h : w;
+    for (unsigned y = 0; y < h; ++y)
+    {
+        const uint8_t *row = (const uint8_t *)data + y * *pitch;
+        for (unsigned x = 0; x < w; ++x)
+        {
+            unsigned dx, dy; /* where (x, y) goes */
+            if (r == 1)
+                dx = y, dy = w - 1 - x; /* a quarter turn anticlockwise */
+            else if (r == 2)
+                dx = w - 1 - x, dy = h - 1 - y;
+            else
+                dx = h - 1 - y, dy = x; /* three quarters (a quarter clockwise) */
+            memcpy(turned + ((size_t)dy * tw + dx) * bpp, row + x * bpp, bpp);
+        }
+    }
+    *width = tw, *height = th, *pitch = (size_t)tw * bpp;
+    return turned;
+}
+
+/* StereoStation: a frame of the game, to the eyes; what the TV shows back (src/core/stereo_rgb.c), XRGB8888 */
+static const void *stereo_frame(const void *data, unsigned *width, unsigned *height, size_t *pitch)
+{
+    if (!data || data == RETRO_HW_FRAME_BUFFER_VALID)
+        return data;
+    data = stereo_turn(data, width, height, pitch);
+    const int eye = core == &MESEN  ? ns_retro_glasses_frame_eye()
+                    : core == &MAME ? ma_retro_glasses_frame_eye()
+                                    : STEREO_RGB_BOTH_SIDE_BY_SIDE;
+    stereo_sbs = core == &GEARSYSTEM && *width > *height * 3 / 2; /* both eyes in the frame (a 3D game) */
+    stereo_pair = core == &MAME && eye == STEREO_RGB_BOTH_SIDE_BY_SIDE; /* (Wyvern F-0's two monitors) */
+    unsigned w, h;
+    size_t p;
+    const uint32_t *tv = stereo_rgb_frame(data, *width, *height, *pitch, stereo_format, eye, &w, &h, &p);
+    if (!tv)
+        return NULL; /* nothing new for the TV (the right eye's, in 2D) */
+    *width = w, *height = h, *pitch = p;
+    return tv;
+}
+
+/* the game's file name, for the log's eye alignment lines (to make them a game's default) */
+static const char *stereo_log_name(void)
+{
+    const char *slash = strrchr(loading_path, '/');
+    return loading_path[0] ? (slash ? slash + 1 : loading_path) : "no game";
+}
+
+/* the TV's picture made again from the eyes (a new view, or the eyes moved), paused or not */
+static void stereo_refresh(void)
+{
+    if (!loaded || !frame_data)
+        return;
+    unsigned w, h;
+    size_t p;
+    const uint32_t *picture = stereo_rgb_picture(&w, &h, &p); /* made again from the eyes, paused or not */
+    if (!picture)
+        return;
+    frame_data = picture;
+    frame_w = w;
+    frame_h = h;
+    frame_pitch = p;
+    frame_fresh = true;
+}
+
+void host_stereo_view(int view)
+{
+    if (stereo_rgb_set_view(view))
+        stereo_refresh();
+}
+
+#if defined(STATION_VR)
+void host_set_vr(bool on)
+{
+    stereo_rgb_vr(on);
+}
+#endif
+#endif
+
 static void RETRO_CALLCONV video_cb(const void *data, unsigned width, unsigned height,
                                     size_t pitch)
 {
+#if defined(STATION_MD) && defined(STATION_VR)
+    data = vr_frame(data, width, height, pitch);
+#endif
+#if defined(STATION_STEREO)
+    data = stereo_frame(data, &width, &height, &pitch);
+#endif
     if (!data)
     {
         /* duplicate frame: keep showing the previous one. SwanStation says so when the picture it shows is the one of
@@ -2454,12 +2980,40 @@ static void RETRO_CALLCONV video_cb(const void *data, unsigned width, unsigned h
         return;
     }
 #endif
+#if defined(STATION_VB)
+    /* RedStation: the frame is both eyes; what the TV shows is made from them (src/core/stereo.c, host_vb_view) */
+    if (pixel_format == RETRO_PIXEL_FORMAT_XRGB8888 && stereo_take(data, width, height, pitch))
+    {
+        unsigned w, h;
+        size_t p;
+        data = stereo_picture(&w, &h, &p);
+        width = w, height = h, pitch = p;
+    }
+#endif
     frame_data = data;
     frame_w = width;
     frame_h = height;
     frame_pitch = pitch;
     frame_fresh = true;
 }
+
+#if defined(STATION_VB)
+void host_vb_view(int view, int colour)
+{
+    if (!stereo_set_view(view, colour) || !loaded || !frame_data)
+        return;
+    unsigned w, h;
+    size_t p;
+    const uint32_t *picture = stereo_picture(&w, &h, &p); /* made again from the eyes, paused or not */
+    if (!picture)
+        return;
+    frame_data = picture;
+    frame_w = w;
+    frame_h = h;
+    frame_pitch = p;
+    frame_fresh = true;
+}
+#endif
 
 static uint64_t run_worst_us; /* host_run_worst_us */
 
@@ -2572,12 +3126,93 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
     if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_LIGHTGUN)
         port = 0; /* the gun (Super Scope, Menacer, Justifier) is in port 2; player 1's controller is the gun */
 #endif
+#if defined(STATION_STEREO)
+    /* Line of Fire's hidden 3D mode: 1 and 2 (B and A) held as the console starts */
+    if (stereo_game && stereo_frames <= stereo_game->hold_frames && port == 0 &&
+        (device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD)
+    {
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+            return (int16_t)(1 << RETRO_DEVICE_ID_JOYPAD_B | 1 << RETRO_DEVICE_ID_JOYPAD_A); /* (nothing else, meanwhile) */
+        if (id == RETRO_DEVICE_ID_JOYPAD_B || id == RETRO_DEVICE_ID_JOYPAD_A)
+            return 1;
+    }
+#endif
     if (port >= SwanStationPS5_MAX_PADS || !pads[port].connected)
         return 0;
     const PadState *p = &pads[port];
     switch (device & RETRO_DEVICE_MASK)
     {
     case RETRO_DEVICE_JOYPAD:
+#if defined(STATION_VB)
+    {
+        /* RedStation: Beetle VB reads the Virtual Boy's buttons as these ids: A (JOYPAD_A), B (JOYPAD_B), L, R, Start,
+         * Select, the left D-pad (the D-pad's), and the right D-pad from L2 (up), R3 (right), R2 (left) and L3 (down).
+         * The PS5 pad's buttons are mapped onto them as Settings > Controls says:
+         *   Right D-pad: right stick   {Cross} B, {Circle} A, L1 L, R1 R
+         *   Right D-pad: face buttons  {Triangle} up, {Cross} down, {Square} left, {Circle} right; A, B, L and R on the
+         *                              shoulder buttons as vb_ab says (0: R2 A, L2 B, L1 L, R1 R; 1: R1 A, L1 B, L2 L, R2 R;
+         *                              2: R1 A, R2 B, L1 L, L2 R)
+         * The right stick is the right D-pad either way. */
+        const int dead = 0x4000; /* half the stick's travel */
+        const uint32_t in = p->buttons;
+#define VB_HAS(btn) ((in >> (btn)) & 1u)
+#define VB_ID(id) (1u << RETRO_DEVICE_ID_JOYPAD_##id)
+        uint32_t b = in & (VB_ID(UP) | VB_ID(DOWN) | VB_ID(LEFT) | VB_ID(RIGHT) | VB_ID(START) | VB_ID(SELECT));
+        if (vb_right_dpad == 1)
+        {
+            if (VB_HAS(BTN_TRIANGLE)) b |= VB_ID(L2);
+            if (VB_HAS(BTN_CROSS)) b |= VB_ID(L3);
+            if (VB_HAS(BTN_SQUARE)) b |= VB_ID(R2);
+            if (VB_HAS(BTN_CIRCLE)) b |= VB_ID(R3);
+            static const unsigned char shoulder[3][4] = { /* the PS5 button for A, B, L, R */
+                {BTN_R2, BTN_L2, BTN_L1, BTN_R1},
+                {BTN_R1, BTN_L1, BTN_L2, BTN_R2},
+                {BTN_R1, BTN_R2, BTN_L1, BTN_L2}};
+            const unsigned char *m = shoulder[(unsigned)vb_ab % 3];
+            if (VB_HAS(m[0])) b |= VB_ID(A);
+            if (VB_HAS(m[1])) b |= VB_ID(B);
+            if (VB_HAS(m[2])) b |= VB_ID(L);
+            if (VB_HAS(m[3])) b |= VB_ID(R);
+        }
+        else
+        {
+            if (VB_HAS(BTN_CIRCLE)) b |= VB_ID(A);
+            if (VB_HAS(BTN_CROSS)) b |= VB_ID(B);
+            if (VB_HAS(BTN_L1)) b |= VB_ID(L);
+            if (VB_HAS(BTN_R1)) b |= VB_ID(R);
+        }
+#undef VB_HAS
+#undef VB_ID
+        if (p->ry < -dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_L2;
+        if (p->ry > dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_L3;
+        if (p->rx < -dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_R2;
+        if (p->rx > dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_R3;
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+            return (int16_t)(b & 0xffff);
+        return id < 16 ? (int16_t)((b >> id) & 1) : 0;
+    }
+#endif
+#if defined(STATION_STEREO)
+        if (core == &GEARSYSTEM)
+        {
+            /* The Master System's pad has no Start: its games start with button 1. Options is button 1, a tap of the touchpad (Select)
+             * the console's Pause button (Gearsystem's Start). Gearsystem's Select is the console's Reset: never sent */
+            const uint32_t start = 1u << RETRO_DEVICE_ID_JOYPAD_START, select = 1u << RETRO_DEVICE_ID_JOYPAD_SELECT;
+            const uint32_t in = p->buttons & 0xffff;
+            uint32_t b = in & ~(start | select);
+            if (in & start)
+                b |= 1u << RETRO_DEVICE_ID_JOYPAD_B;
+            if (in & select)
+                b |= start;
+            if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+                return (int16_t)b;
+            return id < 16 ? (int16_t)((b >> id) & 1) : 0;
+        }
+#endif
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
             return (int16_t)(p->buttons & 0xffff);
         return id < 16 ? (int16_t)((p->buttons >> id) & 1) : 0;
@@ -2611,7 +3246,13 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
          * L2 or Square reloads (a shot off the screen), Cross / Circle are A / B */
         switch (id)
         {
-        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X: return p->gun_x;
+        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X:
+#if defined(STATION_STEREO)
+            /* Gearsystem scales the aim to its frame's width: with both eyes side by side, the left eye's half */
+            if (core == &GEARSYSTEM && stereo_sbs)
+                return (int16_t)(((int)p->gun_x - 0x7fff) / 2);
+#endif
+            return p->gun_x;
         case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y: return p->gun_y;
         case RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN: return p->gun_offscreen;
         case RETRO_DEVICE_ID_LIGHTGUN_TRIGGER: return (p->buttons >> BTN_R2) & 1;
@@ -2781,8 +3422,60 @@ static uint8_t *core_card(void)
     return NULL;
 }
 
+/* The card's file is written by a thread of its own: a write to the console's storage takes 15-25 ms, and a game that
+ * keeps changing its save RAM (Virtual Boy Wario Land: every few seconds) had a frame late at each. The frame only
+ * copies the card (card_flush); the writer writes the newest copy, write-then-rename as before. */
+static pthread_mutex_t card_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t card_wake = PTHREAD_COND_INITIALIZER, card_idle = PTHREAD_COND_INITIALIZER;
+static uint8_t card_pending[128 * 1024];
+static size_t card_pending_size;
+static char card_pending_path[SwanStationPS5_PATH_MAX];
+static bool card_has_pending, card_writing, card_failed, card_thread_started;
+
+static void *card_writer(void *unused)
+{
+    (void)unused;
+    static uint8_t data[128 * 1024];
+    char path[SwanStationPS5_PATH_MAX], temp[SwanStationPS5_PATH_MAX + 8];
+    pthread_mutex_lock(&card_lock);
+    for (;;)
+    {
+        while (!card_has_pending)
+            pthread_cond_wait(&card_wake, &card_lock);
+        const size_t size = card_pending_size;
+        memcpy(data, card_pending, size);
+        snprintf(path, sizeof(path), "%s", card_pending_path);
+        card_has_pending = false;
+        card_writing = true;
+        pthread_mutex_unlock(&card_lock);
+        snprintf(temp, sizeof(temp), "%s.tmp", path);
+        FILE *f = fopen(temp, "wb");
+        bool ok = f && fwrite(data, 1, size, f) == size;
+        if (f)
+            ok = fclose(f) == 0 && ok;
+        ok = ok && rename(temp, path) == 0;
+        SwanStationPS5_log("host: memory card %s %s", path, ok ? "saved" : "could not be saved");
+        pthread_mutex_lock(&card_lock);
+        card_writing = false;
+        if (!ok)
+            card_failed = true; /* the next card_flush hands it over again, changed or not */
+        pthread_cond_broadcast(&card_idle);
+    }
+    return NULL;
+}
+
+/* until the writer has written everything handed to it (a game unloading, or its card about to be read) */
+static void card_writer_wait(void)
+{
+    pthread_mutex_lock(&card_lock);
+    while (card_has_pending || card_writing)
+        pthread_cond_wait(&card_idle, &card_lock);
+    pthread_mutex_unlock(&card_lock);
+}
+
 static void card_load(void)
 {
+    card_writer_wait(); /* (the same game again: its last save written first) */
     uint8_t *card = core_card();
     SwanStationPS5_log("host: memory card %s, core size %zu, %s", card_path,
                        core->get_memory_size(RETRO_MEMORY_SAVE_RAM), card ? "in use" : "not available");
@@ -2798,21 +3491,59 @@ static void card_load(void)
     memcpy(card_saved, card, card_size);
 }
 
-static void card_flush(void)
+/* The card, when it has changed (or the last write failed), to the writer; `wait`: and written before this returns */
+static void card_flush_now(bool wait)
 {
     uint8_t *card = core_card();
-    if (!card || memcmp(card, card_saved, card_size) == 0)
-        return;
-    char temp[SwanStationPS5_PATH_MAX];
-    snprintf(temp, sizeof(temp), "%s.tmp", card_path);
-    FILE *f = fopen(temp, "wb");
-    bool ok = f && fwrite(card, 1, card_size, f) == card_size;
-    if (f)
-        ok = fclose(f) == 0 && ok;
-    ok = ok && rename(temp, card_path) == 0;
-    if (ok)
+    pthread_mutex_lock(&card_lock);
+    const bool retry = card_failed;
+    card_failed = false;
+    if (card && (retry || memcmp(card, card_saved, card_size) != 0))
+    {
+        if (!card_thread_started)
+        {
+            pthread_t thread;
+            pthread_attr_t attr;
+            pthread_attr_init(&attr);
+            pthread_attr_setstacksize(&attr, 128 * 1024);
+            card_thread_started = pthread_create(&thread, &attr, card_writer, NULL) == 0;
+            pthread_attr_destroy(&attr);
+            if (card_thread_started)
+                pthread_detach(thread);
+        }
+        memcpy(card_pending, card, card_size);
+        card_pending_size = card_size;
+        snprintf(card_pending_path, sizeof(card_pending_path), "%s", card_path);
         memcpy(card_saved, card, card_size);
-    SwanStationPS5_log("host: memory card %s %s", card_path, ok ? "saved" : "could not be saved");
+        card_has_pending = true;
+        if (card_thread_started)
+            pthread_cond_signal(&card_wake);
+    }
+    const bool alone = !card_thread_started && card_has_pending;
+    pthread_mutex_unlock(&card_lock);
+    if (alone)
+    {
+        /* no thread to be had: written here, as it always was */
+        char temp[SwanStationPS5_PATH_MAX + 8];
+        snprintf(temp, sizeof(temp), "%s.tmp", card_pending_path);
+        FILE *f = fopen(temp, "wb");
+        bool ok = f && fwrite(card_pending, 1, card_pending_size, f) == card_pending_size;
+        if (f)
+            ok = fclose(f) == 0 && ok;
+        ok = ok && rename(temp, card_pending_path) == 0;
+        SwanStationPS5_log("host: memory card %s %s", card_pending_path, ok ? "saved" : "could not be saved");
+        pthread_mutex_lock(&card_lock);
+        card_has_pending = false;
+        card_failed = !ok;
+        pthread_mutex_unlock(&card_lock);
+    }
+    if (wait)
+        card_writer_wait();
+}
+
+static void card_flush(void)
+{
+    card_flush_now(false);
 }
 
 /* ---------------------------------------------------------------- API */
@@ -2950,18 +3681,46 @@ static bool zip_game_unpack(const char *zip, char *out, size_t out_size, char *e
 }
 #endif
 
+#if defined(STATION_STEREO)
+static char stereo_set_path[SwanStationPS5_PATH_MAX]; /* host_set_arcade_set's, for the next host_load */
+
+void host_set_arcade_set(const char *path)
+{
+    str_copy(stereo_set_path, sizeof(stereo_set_path), path ? path : "");
+}
+#endif
+
 bool host_load(const char *game_path, const char *serial, const Paths *paths, const Settings *settings,
                char *error, size_t error_size)
 {
     host_unload();
     host_paths = paths;
+#if defined(STATION_STEREO)
+    /* an arcade game's other ROM set, chosen as it started: played as its own game (its saves its own); kept for a
+     * restart of the same game, never given to another */
+    if (stereo_set_path[0] && game_path && game_path[0])
+    {
+        const StereoArcadeSet *own = stereo_arcade_set(game_path), *chosen = stereo_arcade_set(stereo_set_path);
+        if (own && chosen && !strcmp(own->key, chosen->key))
+        {
+            static char chosen_set[SwanStationPS5_PATH_MAX];
+            str_copy(chosen_set, sizeof(chosen_set), stereo_set_path);
+            SwanStationPS5_log("host: %s: playing its ROM set %s", game_path, chosen_set);
+            game_path = chosen_set;
+        }
+    }
+#endif
 #if defined(STATION_PCE) || defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR) || defined(STATION_SNES)
     bios_unzip(paths->bios); /* a BIOS zip added since: the core (Ymir looks itself) finds its files */
 #endif
     str_copy(loading_path, sizeof(loading_path), game_path);
 #if defined(STATION_ROM_EXTENSIONS)
     static char unzipped[SwanStationPS5_PATH_MAX];
+#if defined(STATION_STEREO)
+    if (!str_icmp(path_ext(game_path), "zip") && !stereo_arcade(game_path))
+#else
     if (!str_icmp(path_ext(game_path), "zip"))
+#endif
     {
         if (!zip_game_unpack(game_path, unzipped, sizeof(unzipped), error, error_size))
             return false;
@@ -2969,6 +3728,24 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     }
 #endif
     core = APP_CORE;
+#if defined(STATION_STEREO)
+    core = stereo_core_for(game_path);
+    SwanStationPS5_log("host: %s with %s", game_path, core->name);
+    /* a 3D game that starts in 2D: its 3D switched on (STEREO_GAMES), by the name on the shelf (the zip's, or the file's) */
+    stereo_game = stereo_game_for(loading_path);
+    stereo_frames = 0;
+    stereo_rotation = 0; /* (until the core asks: MAME, for a vertical game) */
+    stereo_pair = false;
+    stereo_rgb_set_delay(stereo_game ? stereo_game->delay : 0);
+    stereo_rgb_set_shared_rows(stereo_game ? (unsigned)stereo_game->shared_from : 0);
+    if (stereo_game)
+        SwanStationPS5_log("host: %s: its 3D switched on", stereo_game->name);
+    SwanStationPS5_log("3D: eye alignment %+d px (%s)", settings->stereo_shift, stereo_log_name());
+#endif
+#if defined(STATION_MD) && defined(STATION_VR)
+    if (segavr)
+        SwanStationPS5_log("Sega VR: eye alignment %+d px", settings->stereo_shift);
+#endif
     SwanStationPS5_log("host: emulator %s", core->name);
     card_prepare(serial ? serial : "", game_path);
     disc_prepare(serial ? serial : "", game_path);
@@ -3012,13 +3789,29 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
 #define STEP(s) (SwanStationPS5_log("host: %s", s), ps5_crash_step(s))
     STEP("retro_set_environment");
     core->set_environment(environment);
+#if defined(STATION_STEREO)
+    /* Mesen makes its video, sound and input handlers in retro_init and hands the callbacks to them as they're set: it
+     * wants retro_init first, as RetroArch calls them (set before it, they reached nothing: a crash). MAME is given
+     * them in the same order, as it was tried on the PC (tests/mame_stereo_test.c) */
+    const bool init_first = core == &MESEN || STEREO_MAME;
+    if (init_first)
+    {
+        STEP("retro_init");
+        core->init();
+    }
+#else
+    const bool init_first = false;
+#endif
     core->set_video_refresh(video_cb);
     core->set_audio_sample(audio_cb);
     core->set_audio_sample_batch(audio_batch_cb);
     core->set_input_poll(input_poll_cb);
     core->set_input_state(input_state_cb);
-    STEP("retro_init");
-    core->init();
+    if (!init_first)
+    {
+        STEP("retro_init");
+        core->init();
+    }
 
     /* the controllers go in before the game boots: it asks what is plugged in only at the start, so a
      * NeGcon put in afterwards isn't noticed until the pad is changed again */
@@ -3027,6 +3820,35 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     STEP("retro_load_game");
     disc_restore(game_path);
     struct retro_game_info info = {game_path, NULL, 0, NULL};
+#if defined(STATION_VB)
+    /* Beetle VB takes the cartridge from memory, not from its path (need_fullpath false): read it whole (a Virtual Boy
+     * cartridge is 2 MB at most in practice; up to 16 MB is accepted). Kept until the next game: the core reads it
+     * as it loads. */
+    {
+        static uint8_t *vb_rom;
+        free(vb_rom);
+        vb_rom = NULL;
+        FILE *f = fopen(game_path, "rb");
+        long size = -1;
+        if (f && fseek(f, 0, SEEK_END) == 0)
+            size = ftell(f);
+        if (f && size > 0 && size <= (16l << 20) && fseek(f, 0, SEEK_SET) == 0 && (vb_rom = malloc((size_t)size)) &&
+            fread(vb_rom, 1, (size_t)size, f) == (size_t)size)
+        {
+            info.data = vb_rom;
+            info.size = (size_t)size;
+        }
+        if (f)
+            fclose(f);
+        if (!info.data)
+        {
+            SwanStationPS5_log("host: couldn't read %s (%ld bytes)", game_path, size);
+            snprintf(error, error_size, "The game file couldn't be read.");
+            core->deinit();
+            return false;
+        }
+    }
+#endif
     sbi_missing = false;
     core_stopped = false;
     if (!core->load_game(&info))
@@ -3100,7 +3922,7 @@ static void *emu_main(void *arg)
             break;
         pthread_mutex_unlock(&emu_lock);
         const uint64_t start = plat_ticks_us(), cpu_start = thread_cpu_us();
-        core->run();
+        run_core();
         const uint64_t took = plat_ticks_us() - start, cpu = thread_cpu_us() - cpu_start;
         pthread_mutex_lock(&emu_lock);
         emu_job_us = took;
@@ -3227,7 +4049,7 @@ void host_unload(void)
 #if defined(STATION_EMU_THREAD)
     emu_stop();
 #endif
-    card_flush();
+    card_flush_now(true); /* written before the game goes */
     disc_remember();
     core->unload_game();
 #if defined(SwanStationPS5_VULKAN)
@@ -3237,6 +4059,9 @@ void host_unload(void)
     loaded = false;
     state_size = 0;
     frame_data = NULL;
+#if defined(STATION_VB)
+    stereo_reset();
+#endif
     for (int i = 0; i < SwanStationPS5_MAX_PADS; ++i)
         plat_rumble(i, 0, 0);
 }
@@ -3327,6 +4152,16 @@ void host_run_frame(void)
 {
     if (!loaded)
         return;
+#if defined(STATION_MD) && defined(STATION_VR)
+    /* where the player's head points, to the Sega VR headset: the compass's degrees, and up (read by the emulation
+     * when the game reads the headset; a frame late at most) */
+    if (segavr)
+    {
+        /* (its yaw grows as the head turns left: Nuclear Rush turns by 359 minus it) */
+        float compass = fmodf(-segavr_right, 360.0f);
+        md_retro_segavr_set_head(compass < 0 ? compass + 360.0f : compass, segavr_up);
+    }
+#endif
     if (lid_open_frames > 0 && --lid_open_frames == 0 && disk_available)
     {
         emu_sync(); /* not while a frame runs on the emulation thread: the drive is changed under it */
@@ -3405,7 +4240,7 @@ void host_run_frame(void)
         return;
     }
     const uint64_t run_start = plat_ticks_us(), cpu_start = thread_cpu_us();
-    core->run();
+    run_core();
     if (plat_ticks_us() - run_start > run_worst_us)
         run_worst_us = plat_ticks_us() - run_start;
     slow_frame_check(plat_ticks_us() - run_start, thread_cpu_us() - cpu_start, "main thread");
@@ -3429,7 +4264,7 @@ void host_run_frame(void)
         }
     }
 #else
-    core->run();
+    run_core();
 #endif
 #if defined(STATION_PCE)
     ++turbo_frame;
@@ -3443,6 +4278,13 @@ void host_run_frame(void)
 
 void host_reset(void)
 {
+#if defined(STATION_EMBEDDED)
+    if (embedded_host_active())
+    {
+        embedded_host_reset();
+        return;
+    }
+#endif
     emu_sync();
     if (loaded)
         core->reset();
@@ -3524,6 +4366,30 @@ static void apply_devices_for(bool analog)
                                gun_device == 2 ? "Justifier" : "Menacer");
         return;
     }
+#elif defined(STATION_STEREO)
+    /* the console's own pad in both ports, for both cores: Gearsystem's Master System pad (its joypad subclass 0) and
+     * Mesen's standard controller (the same number). Not the analog default below: to Gearsystem, analog subclass 1 is
+     * the Sports Pad, a trackball (the D-pad did nothing) */
+    (void)analog;
+    /* MAME: its own pad, as it comes (Continental Circus's wheel on the left stick, its pedal on R2, the brake on L2;
+     * a tap of the touchpad (Select) is the coin slot and Options the start button) */
+    for (unsigned port = 0; port < 2u; ++port)
+        core->set_controller_port_device(port, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 0));
+    if (gun_device && core == &GEARSYSTEM)
+    {
+        /* Sega's Light Phaser in port 1 (Gearsystem's lightgun subclass 0), aimed by tilting player 1's controller */
+        core->set_controller_port_device(0, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0));
+        SwanStationPS5_log("host: the Light Phaser in port 1, aimed by player 1's controller");
+    }
+    return;
+#elif defined(STATION_VB)
+    if (core == &BEETLE_VB)
+    {
+        /* the Virtual Boy's one controller (its two D-pads: input_state_cb) */
+        (void)analog;
+        core->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+        return;
+    }
 #endif
     /* DualShock starts in digital mode, so it is also safe for digital-only games. */
     unsigned device = analog ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, (core == &SWANSTATION ? 0 : 1))
@@ -3592,6 +4458,16 @@ int host_sample_rate(void)
 
 float host_aspect(void)
 {
+#if defined(STATION_VB)
+    return stereo_aspect(); /* the view's shape, not the core's frame's (both eyes) */
+#elif defined(STATION_STEREO)
+    /* the TV's view's shape: one eye's (Gearsystem's frame holds both side by side, its aspect ratio theirs), or both
+     * side by side for cross-eyed */
+    float eye = av_info.geometry.aspect_ratio > 0.0f ? av_info.geometry.aspect_ratio : 4.0f / 3.0f;
+    if (core == &GEARSYSTEM || stereo_pair)
+        eye *= 0.5f;
+    return stereo_rgb_view() == 4 ? eye * 2.0f : eye;
+#endif
     return av_info.geometry.aspect_ratio > 0.0f ? av_info.geometry.aspect_ratio : 4.0f / 3.0f;
 }
 
@@ -3608,6 +4484,10 @@ const void *host_frame(int *width, int *height, size_t *pitch, int *format, bool
 
 bool host_save_state(const char *path)
 {
+#if defined(STATION_EMBEDDED)
+    if (embedded_host_active())
+        return embedded_host_save_state(path);
+#endif
     size_t size = host_state_size();
     if (size == 0)
     {
@@ -3685,6 +4565,10 @@ bool host_unserialize(const void *buffer, size_t size)
 
 bool host_capture(uint8_t *rgba, int w, int h)
 {
+#if defined(STATION_EMBEDDED)
+    if (embedded_host_active())
+        return embedded_host_capture(rgba, w, h);
+#endif
 #if defined(SwanStationPS5_VULKAN)
     if (loaded && hw_running && !frame_data && frame_w && frame_h) /* rendered on the GPU */
         return vkp_capture_game(rgba, w, h, (int)frame_w, (int)frame_h);
@@ -3739,6 +4623,10 @@ int host_capture_poll(uint8_t *rgba, int w, int h, bool wait)
 
 bool host_load_state(const char *path)
 {
+#if defined(STATION_EMBEDDED)
+    if (embedded_host_active())
+        return embedded_host_load_state(path);
+#endif
     emu_sync();
     if (!loaded)
         return false;

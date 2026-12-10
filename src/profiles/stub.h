@@ -13,7 +13,7 @@
 #define SwanStationPS5_TITLE "StubStation"           /* what is shown on screen */
 #define SwanStationPS5_TITLE_ID "PPSA98644"          /* also in sce_sys/param.json */
 #define SwanStationPS5_DATA_ROOT "/data/StubStation" /* the data folder on the PS5 */
-#define SwanStationPS5_VERSION "1.0.0"
+#define SwanStationPS5_VERSION "1.1.0" STATION_RC_SUFFIX
 #define STATION_VRR 1 /* 120 Hz and VRR: the game's frames by its own clock (src/main.c, clock_wait) */
 #define STATION_SYSTEM_NAME "Stub"                   /* the system, in the interface's texts */
 #define STATION_CORE_NAME "Stub test core"           /* the emulator */
@@ -32,6 +32,8 @@
 #define STATION_CASE_CHOICE 1          /* Settings > Library > Case style: jewel, DVD or by cover, to try them all */
 #define STATION_NO_CHD 1               /* the core shares no libchdr (src/ra/chd_reader.c: no .chd hashes) */
 #define STATION_NO_BIOS 1              /* no BIOS to describe (src/main.c, app_describe_bios) */
+#define STATION_VR_UI 1                /* the PS VR2 settings (Settings > PS VR2, the first start's PS VR2 page), without
+                                        * the headset code (STATION_VR: RedStation's): kept for when a system has it */
 #define STATION_TEST_CORE 1            /* the built-in test core (src/core/stub_core.c) is the emulator: remove it when
                                         * the real one is in src/core/host.c */
 

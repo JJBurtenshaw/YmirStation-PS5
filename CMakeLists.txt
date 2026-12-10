@@ -56,7 +56,7 @@ set(APP_SOURCES
   src/art.c src/bezels.c src/cheats.c src/config.c src/controls.c src/covers.c src/disc.c src/discimport.c
   src/gamedb.c src/i18n.c src/library.c src/main.c src/net.c src/play.c src/profiles.c src/remote.c
   src/state_save.c src/stats.c src/stb_impl.c src/tips.c src/update.c src/util.c src/vendor.c
-  src/core/bios_choices.c src/core/host.c src/core/swanstation_options.c
+  src/core/bios_choices.c src/core/host.c src/core/stereo.c src/core/swanstation_options.c
   src/ra/achievements.c src/ra/badges.c src/ra/chd_reader.c src/ra/login.c
   src/platform/plat_sdl.c src/platform/xbr.c src/platform/blit.c
   src/platform/desktop_compat.c src/cdscsi.c src/platform/vk/vk_probe.c

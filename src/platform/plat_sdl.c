@@ -137,6 +137,8 @@ static void vkp_ui_begin(uint32_t clear_argb) { (void)clear_argb; }
 static void vkp_ui_game_here(void) {}
 static void vkp_ui_blend(bool on) { (void)on; }
 static void vkp_ui_clip(int x, int y, int w, int h) { (void)x, (void)y, (void)w, (void)h; }
+static void vkp_ui_view(int view) { (void)view; }
+static bool vkp_ui_stereo(void) { return false; }
 static int vkp_ui_texture_create(const uint8_t *rgba, int w, int h, bool smooth, bool mips, bool copy)
 {
     (void)rgba, (void)w, (void)h, (void)smooth, (void)mips, (void)copy;
@@ -2488,6 +2490,17 @@ void plat_fill_rectf(float x, float y, float w, float h, uint32_t argb)
     SDL_RenderFillRect(renderer, &r);
 }
 
+bool plat_draw_eyes(void)
+{
+    return gpu_ui && vkp_ui_stereo();
+}
+
+void plat_draw_view(int view)
+{
+    if (gpu_ui)
+        vkp_ui_view(view); /* (the views' numbers are vk_present.h's UI_VIEW_*) */
+}
+
 void plat_set_clip(int x, int y, int w, int h)
 {
     if (gpu_ui)
@@ -2505,8 +2518,13 @@ void plat_asset_path(char *out, size_t size, const char *relative)
     /* /app0 exists only inside the sandbox. Once the HEN frees SwanStationPS5 its
      * file system is the console's real one, where the title is mounted at
      * /system_ex/app/<id> (ShadowMountPlus) and stored in /data/homebrew/<id>. */
-    static const char *const bases[] = {"/app0/assets", "/system_ex/app/" SwanStationPS5_TITLE_ID "/assets",
-                                        "/data/homebrew/" SwanStationPS5_TITLE_ID "/assets"};
+#if defined(STATION_EMBEDDED)
+#define STATION_ASSETS "/assets/station" /* beside the host's own assets */
+#else
+#define STATION_ASSETS "/assets"
+#endif
+    static const char *const bases[] = {"/app0" STATION_ASSETS, "/system_ex/app/" SwanStationPS5_TITLE_ID STATION_ASSETS,
+                                        "/data/homebrew/" SwanStationPS5_TITLE_ID STATION_ASSETS};
     static int chosen = -1;
     if (chosen < 0)
     {
