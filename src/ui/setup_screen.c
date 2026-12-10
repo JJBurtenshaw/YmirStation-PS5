@@ -11,6 +11,9 @@
 #include "../i18n.h"
 #include "../platform/platform.h"
 #include "../remote.h"
+#if defined(STATION_EMBEDDED)
+#include "../embed.h"
+#endif
 #include "coverflow.h"
 #include "draw.h"
 #include "icons.h"
@@ -29,11 +32,16 @@ enum
     PG_THEME,
     PG_GAMES,
     PG_BIOS,
+    PG_VR, /* PS VR2 (STATION_VR_UI): in the BIOS page's place, for a system that has none */
     PG_SCREEN,
     PG_CONTROLS,
     PG_ONLINE,
+    PG_ARCADE, /* Supermodel's shelf: the in-game Screenshot for the shelf's pictures */
     PG_COUNT
 };
+static int page_step(int page, int step); /* the next page shown (a system without a BIOS has no BIOS page) */
+
+
 
 static struct
 {
@@ -88,6 +96,8 @@ static int rows_of(int page)
     case PG_CONTROLS: return 5; /* the game menu's buttons, how long they're held, its reminder, how long notices stay */
     case PG_ONLINE: return 4;   /* covers, update checks, the phone page */
     case PG_BIOS: return BIOS_CHOOSABLE + 1; /* each BIOS (where there is a choice) */
+    case PG_VR: return 4;      /* use PS VR2, the screen's size and distance */
+    case PG_ARCADE: return 1;   /* (only Continue) */
     default: return 1;
     }
 }
@@ -100,7 +110,7 @@ static bool on_continue(void)
 /* "Continue" has another meaning elsewhere (a game's, 続きから): the setup's own words */
 static const char *continue_label(void)
 {
-    return U.page + 1 == PG_COUNT ? tr("Finish")
+    return page_step(U.page, 1) >= PG_COUNT ? tr("Finish")
            : U.page == PG_PHONE   ? tr("Set up here instead")
            : i18n_get() == LANG_EN ? "Continue" : tr("Continue (setup)");
 }
@@ -113,13 +123,62 @@ static void set_both_int(int *global, int *current, int v)
 
 void setup_open(enum Screen back_to)
 {
-    U.page = PG_LANGUAGE;
-    U.row = app.global.language;
+    U.page = page_step(-1, 1); /* the first page shown */
+    U.row = U.page == PG_LANGUAGE ? app.global.language : U.page == PG_THEME ? app.global.theme : 0;
     U.t = 0.0f;
     U.games_changed = false;
     U.back_to = back_to;
     app.screen = SCREEN_SETUP;
     SwanStationPS5_log("setup: opened");
+}
+
+/* a system without a BIOS (STATION_NO_BIOS: RedStation, StubStation) has no BIOS page, and only an app with the PS VR2
+ * settings (STATION_VR_UI) its PS VR2 page: a page not shown is stepped over and not counted */
+static bool page_shown(int page)
+{
+#if defined(STATION_SUPERMODEL)
+    /* Supermodel's shelf has its own few pages (the host keeps the rest: BIOS, screen, game menu) */
+    return page == PG_THEME || page == PG_GAMES || page == PG_ARCADE;
+#else
+    if (page == PG_ARCADE)
+        return false;
+#endif
+#if defined(STATION_NO_BIOS)
+    if (page == PG_BIOS)
+        return false;
+#endif
+#if !defined(STATION_VR_UI) || defined(STATION_VR_NO_SETUP_PAGE)
+    if (page == PG_VR)
+        return false;
+#endif
+    (void)page;
+    return true;
+}
+
+/* the next page shown after (step 1) or before (-1) `page`; -1 or PG_COUNT past the ends */
+static int page_step(int page, int step)
+{
+    do
+        page += step;
+    while (page >= 0 && page < PG_COUNT && !page_shown(page));
+    return page;
+}
+
+/* how many pages are shown, and where `page` is among them (from 0) */
+static int pages_shown(void)
+{
+    int n = 0;
+    for (int i = 0; i < PG_COUNT; ++i)
+        n += page_shown(i);
+    return n;
+}
+
+static int page_number(int page)
+{
+    int n = 0;
+    for (int i = 0; i < page; ++i)
+        n += page_shown(i);
+    return n;
 }
 
 static void go_to(int page)
@@ -169,6 +228,21 @@ static void change(int delta)
         if (bios_step(U.row, delta))
             sfx_play(SFX_CLICK);
         return;
+#if defined(STATION_VR_UI)
+    case PG_VR:
+        if (U.row == 0)
+            app.global.vr_enabled = app.settings.vr_enabled = !app.global.vr_enabled;
+        else if (!app.global.vr_enabled)
+        {
+            sfx_play(SFX_BACK); /* the size and the distance wait for PS VR2 to be on */
+            return;
+        }
+        else if (U.row == 1)
+            set_both_int(&app.global.vr_size, &app.settings.vr_size, (app.global.vr_size + 4 + delta) % 4);
+        else
+            set_both_int(&app.global.vr_distance, &app.settings.vr_distance, (app.global.vr_distance + 3 + delta) % 3);
+        break;
+#endif
     case PG_SCREEN:
         if (U.row == 0)
         {
@@ -287,10 +361,10 @@ static void input(uint32_t pressed)
     }
     if (pressed & (BIT(BTN_CIRCLE) | BIT(BTN_L1)))
     {
-        if (U.page > 0)
+        if (page_step(U.page, -1) >= 0)
         {
             sfx_play(SFX_BACK);
-            go_to(U.page - 1);
+            go_to(page_step(U.page, -1));
         }
         return;
     }
@@ -319,7 +393,7 @@ static void input(uint32_t pressed)
         return;
     }
     /* ✕ on a setting changes it (a switch turns); on a language or a theme, or on Continue, it goes on */
-    if ((U.page == PG_BIOS || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE) && !on_continue() &&
+    if ((U.page == PG_BIOS || U.page == PG_VR || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE) && !on_continue() &&
         (pressed & BIT(BTN_CROSS)))
     {
         change(1);
@@ -328,8 +402,8 @@ static void input(uint32_t pressed)
     if (pressed & (BIT(BTN_CROSS) | BIT(BTN_R1)))
     {
         sfx_play(SFX_SELECT);
-        if (U.page + 1 < PG_COUNT)
-            go_to(U.page + 1);
+        if (page_step(U.page, 1) < PG_COUNT)
+            go_to(page_step(U.page, 1));
         else
             finish(false);
     }
@@ -470,19 +544,21 @@ void setup_screen(uint32_t pressed)
     card_bottom = card_y + card_h;
 
     /* where in the setup: a dot for each page */
-    for (int i = 0; i < PG_COUNT; ++i)
+    for (int i = 0, shown = pages_shown(); i < PG_COUNT; ++i)
     {
-        const float dx = CENTER_X + (i - (PG_COUNT - 1) * 0.5f) * 30.0f;
+        if (!page_shown(i))
+            continue;
+        const float dx = CENTER_X + (page_number(i) - (shown - 1) * 0.5f) * 30.0f;
         draw_rrect(dx - (i == U.page ? 10 : 5), card_y + 34, i == U.page ? 20 : 10, 10, 5, i <= U.page ? TH_FOCUS : TH_PILL);
     }
-    static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "Screen and sound",
-                                                  "Game menu", "Online"};
-    static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_DEVICE_TV,
-                                        ICON_DEVICE_GAMEPAD_2, ICON_WORLD};
+    static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "PS VR2", "Screen and sound",
+                                                  "Game menu", "Online", "Pictures"};
+    static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_CARDBOARDS, ICON_DEVICE_TV,
+                                        ICON_DEVICE_GAMEPAD_2, ICON_WORLD, ICON_PHOTO};
     icon_draw(ICONS[U.page], card_x + 56, card_y + 78, 48, TH_FOCUS);
     text_draw(card_x + 124, card_y + 76, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr(TITLES[U.page]));
     char buf[600];
-    snprintf(buf, sizeof(buf), tr("Welcome to %s. Step %d of %d."), SwanStationPS5_TITLE, U.page + 1, PG_COUNT);
+    snprintf(buf, sizeof(buf), tr("Welcome to %s. Step %d of %d."), SwanStationPS5_TITLE, page_number(U.page) + 1, pages_shown());
     text_draw_fit(card_x + card_w - 56, card_y + 90, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_RIGHT, 520, buf);
     line_y = card_y + 160;
 
@@ -579,17 +655,50 @@ void setup_screen(uint32_t pressed)
         line_y += 8;
         bios_rows();
         break;
+#if defined(STATION_VR_UI)
+    case PG_VR:
+    {
+#if defined(STATION_VR)
+        line(tr("Play in a PS VR2 headset: each eye on its own screen in the dark, the TV showing the game too."), TH_TEXT_DIM, 24);
+#else
+        line(tr(SwanStationPS5_TITLE " has no headset code yet: these are kept for when it does."), TH_TEXT_DIM, 24);
+#endif
+        line_y += 8;
+        static const char *const SIZES[4] = {"Small", "Medium", "Large", "Huge"};
+        static const char *const DISTANCES[3] = {"Near (1 m)", "Middle (2 m)", "Far (4 m)"};
+        row_switch(0, tr("Use PS VR2"), app.global.vr_enabled);
+        if (!app.global.vr_enabled)
+            row_value_tint = TH_TEXT_DIM;
+        row(1, tr("Screen size"), tr(SIZES[app.global.vr_size & 3]));
+        if (!app.global.vr_enabled)
+            row_value_tint = TH_TEXT_DIM;
+        row(2, tr("Distance"), tr(DISTANCES[app.global.vr_distance % 3]));
+        line_y += 10;
+        line(tr(U.row == 0   ? "On: whenever a headset is plugged in and switched on, the game goes into it. Off: the TV alone."
+                : !app.global.vr_enabled && U.row < 3 ? "Turn on Use PS VR2 first."
+                : U.row == 1 ? "How wide the screen is in the headset."
+                : U.row == 2 ? "How far away the screen is: the game's own 3D is in front of it and behind it."
+                             : "All of these are also in Settings > PS VR2."),
+             TH_TEXT_DIM, 22);
+        break;
+    }
+#endif
     case PG_SCREEN:
     {
         const double hz = plat_display_hz();
+#if defined(STATION_PRESENT_TIMING)
         const int vrr = app_screen_vrr();
-        snprintf(buf, sizeof(buf), "%s   %s",
-                 hz > 100.0           ? tr("120 Hz: on")
-                 : app_vrr_package()  ? tr("VRR package: 60 Hz modes the TV follows")
-                 : hz > 1.0           ? tr("120 Hz: not offered by this TV (60 Hz)")
-                                      : "",
-                 vrr == 1 ? tr("VRR: on") : vrr == 0 ? tr("VRR: off") : tr("VRR: checked when a game starts"));
-        line(buf, TH_TEXT, 26);
+#else
+        const int vrr = app_vrr_package() ? 2 : -1; /* (not measurable on the PS5: vk_present.c) */
+#endif
+        /* the refresh (none with a VRR package: its 60 Hz modes would make a 120 Hz TV look wrong), then VRR */
+        if (!app_vrr_package())
+            line(hz > 100.0 ? tr("120 Hz: on") : hz > 1.0 ? tr("120 Hz: not offered by this TV (60 Hz)") : "", TH_TEXT, 26);
+        line(vrr == 2   ? tr("VRR: asked for (your TV's info screen shows whether it's on)")
+             : vrr == 1 ? tr("VRR: on")
+             : vrr == 0 ? tr("VRR: off")
+                        : tr("VRR: checked when a game starts"),
+             TH_TEXT, 26);
         line_y += 10;
         static const char *const OUT_NAMES[3] = {"60 Hz", "120 Hz", "Automatic"};
         row(0, tr("Video output"), tr(OUT_NAMES[app.global.video_out % 3]));
@@ -637,12 +746,25 @@ void setup_screen(uint32_t pressed)
         if (app.global.remote)
             phone_code();
         break;
+#if defined(STATION_EMBEDDED)
+    case PG_ARCADE:
+    {
+        text_draw_fit(card_x + 60, line_y, 28, FONT_BOLD, TH_TEXT, ALIGN_LEFT, card_w - 120, tr("Your own pictures"));
+        line_y += 50;
+        line(tr("A game's picture on the shelf, or its screenshot in Details, can be one you take:"), TH_TEXT, 24);
+        line(tr("1. Play the game to the moment you want: its title screen for the shelf, the action for Details."), TH_TEXT_SOFT, 22);
+        line(tr("2. Open the game menu ({L3} + {R3}) and choose Screenshot."), TH_TEXT_SOFT, 22);
+        line(tr("3. Choose Use on the shelf, Use in Details, or Just save it (a PNG in the Screenshots folder)."), TH_TEXT_SOFT, 22);
+        line(tr("Only the game's picture is kept, without the black bars at its sides."), TH_TEXT_DIM, 22);
+        break;
+    }
+#endif
     default: break;
     }
     continue_row();
 
     /* the hints: what ✕ does on this row, Left / Right where they change something, R1 always on, ○ back */
-    const bool last = U.page + 1 == PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS);
+    const bool last = page_step(U.page, 1) >= PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS || U.page == PG_VR);
     int glyphs[5], n = 0;
     const char *labels[5];
     glyphs[n] = GLYPH_CROSS;
@@ -660,7 +782,7 @@ void setup_screen(uint32_t pressed)
         glyphs[n] = GLYPH_R1;
         labels[n++] = "Next";
     }
-    if (U.page)
+    if (page_step(U.page, -1) >= 0) /* a page shown before this one */
     {
         glyphs[n] = GLYPH_CIRCLE;
         labels[n++] = "Back";

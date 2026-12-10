@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "library.h"
+#if defined(STATION_EMBEDDED)
+#include "embed.h"
+#endif
 
 #include "disc.h"
 #include "gamedb.h"
@@ -26,8 +29,43 @@
 #define MAX_DIR_FILES 64
 #define MAX_ROOT_ENTRIES 4096 /* entries read from the games folder (static: 1 MB of names) */
 
+#if defined(STATION_STEREO)
+#include "core/stereo_titles.h"
+#endif
+
 /* Loadable images, best first: a playlist beats a single disc. */
+#if defined(STATION_ROM_EXTENSIONS)
+/* A zip named as another frontend's art or media folder (media.zip, images.zip, downloaded_media.zip...): a folder of
+ * scraped pictures zipped up beside the games, not a game. Zips are known by name alone (none is opened while the
+ * library is scanned: a folder of them on a share would be read whole). */
+static bool zip_is_art(const char *name)
+{
+    static const char *const ART[] = {"media", "images", "downloaded_media", "covers", "boxart", "boxarts", "box2dfront",
+                                      "screenshots", "screenshot", "snaps", "titles", "titlescreens", "marquees", "wheels",
+                                      "logos", "videos", "manuals", "thumbnails", "Named_Boxarts", "Named_Snaps",
+                                      "Named_Titles", "Named_Logos", "support", "boxes", "fanart", "scraped"};
+    const char *dot = strrchr(name, '.');
+    const size_t len = dot ? (size_t)(dot - name) : strlen(name);
+    for (size_t i = 0; i < sizeof(ART) / sizeof(ART[0]); ++i)
+        if (strlen(ART[i]) == len && strncasecmp(name, ART[i], len) == 0)
+            return true;
+    return false;
+}
+#endif
+
+static int image_rank_any(const char *name);
+
 static int image_rank(const char *name)
+{
+#if defined(STATION_STEREO)
+    /* StereoStation plays the 3D games only (in 2D too, on a TV): no other game is listed */
+    if (!stereo_title_known(name))
+        return 0;
+#endif
+    return image_rank_any(name);
+}
+
+static int image_rank_any(const char *name)
 {
     const char *ext = path_ext(name);
     if (str_icmp(ext, "m3u") == 0)
@@ -47,7 +85,7 @@ static int image_rank(const char *name)
     /* a zip: a cartridge game in it (host.c unpacks it as the game starts; it isn't opened here, for a folder of them on
      * a share would be read whole) */
     if (str_icmp(ext, "zip") == 0)
-        return 4;
+        return zip_is_art(name) ? 0 : 4;
     /* the system's cartridge files (TurboStation: HuCards and SuperGrafx cards, .pce and .sgx): a game each */
     for (const char *e = STATION_ROM_EXTENSIONS; *e;)
     {
@@ -101,10 +139,21 @@ static void extract_serial(const char *name, char *serial, size_t size)
  * "Chrono Cross (USA) (Disc 1)"      -> "Chrono Cross (USA)" */
 static void clean_title(const char *raw, char *out, size_t size)
 {
+#if defined(STATION_STEREO)
+    {
+        /* an arcade game: its name, not its zip's short code */
+        const StereoTitleInfo *info = stereo_title_info(raw);
+        if (info && info->name)
+        {
+            str_copy(out, size, info->name);
+            return;
+        }
+    }
+#endif
     char buf[256];
     str_copy(buf, sizeof(buf), raw);
     char *dot = strrchr(buf, '.');
-    if (dot && image_rank(buf) > 0)
+    if (dot && image_rank_any(buf) > 0)
         *dot = '\0';
 
     char result[256];
@@ -298,6 +347,28 @@ int library_game_region(const Game *g)
     const int by_name = library_name_region(g->disc_name[0] ? g->disc_name : g->title) & 3;
     /* no product number (no-serial systems' games, and discs without one): the region in the file's name, No-Intro's
      * "(USA)", GoodTools' "(U)" or TOSEC's "(JP)" */
+#if defined(STATION_STEREO)
+    /* StereoStation: a name without a region tag (TOSEC's often): a Disk System game is Japan's (the only one it came
+     * out in), and so is a name saying Japan without brackets ("..._Japan_En_...") */
+    if (!serial[0] && !by_name)
+    {
+        const char *name = g->disc_name[0] ? g->disc_name : g->title;
+        if (!str_icmp(path_ext(g->path), "fds") || strstr(name, "Japan") || strstr(g->path, "_Japan"))
+            return 3;
+        /* else by the game (src/core/stereo_titles.h): the NES's 3D games came out in America only, the Famicom's in
+         * Japan only, Out Run 3-D and Line of Fire in Europe only, and the other SegaScope games are taken as the
+         * American releases. An arcade game: none (its sets are its regions: the version menu) */
+        const StereoTitleInfo *info = stereo_title_info(g->path);
+        if (info && strcmp(info->platform, "Arcade"))
+        {
+            if (!strcmp(info->platform, "NES"))
+                return 1;
+            if (!strncmp(info->platform, "Famicom", 7))
+                return 3;
+            return !strcmp(info->key, "outrun3d") || !strcmp(info->key, "lineoffire") ? 2 : 1;
+        }
+    }
+#endif
     if (!serial[0])
         return by_name;
 #if defined(SwanStationPS5_CORE_YMIR)
@@ -342,6 +413,20 @@ int library_media(const Game *g)
     return 1; /* .cue, .chd, .m3u...: a CD */
 #elif defined(STATION_MD)
     return g && g->path[0] ? library_media_of_path(g->path) : LIBRARY_MD_CART;
+#elif defined(STATION_STEREO)
+    /* by what the game is (src/core/stereo_titles.h: every game the shelf shows is there), else by its file */
+    if (!g)
+        return LIBRARY_STEREO_SMS;
+    const StereoTitleInfo *info = stereo_title_info(g->path);
+    if (info)
+        return !strcmp(info->platform, "Arcade")                ? LIBRARY_STEREO_ARCADE
+               : !strcmp(info->platform, "Famicom Disk System") ? LIBRARY_STEREO_FDS
+               : !strcmp(info->platform, "Master System")       ? LIBRARY_STEREO_SMS
+                                                                : LIBRARY_STEREO_NES;
+    const char *ext = path_ext(g->path);
+    return !str_icmp(ext, "fds")                                                     ? LIBRARY_STEREO_FDS
+           : !str_icmp(ext, "nes") || !str_icmp(ext, "unf") || !str_icmp(ext, "unif") ? LIBRARY_STEREO_NES
+                                                                                     : LIBRARY_STEREO_SMS;
 #else
     (void)g;
     return 0;
@@ -1360,6 +1445,10 @@ static void scan_root(Library *lib, const char *root)
         path_join(full, sizeof(full), root, entries[i]);
         if (path_is_dir(full))
         {
+#if defined(STATION_STEREO)
+            if (!str_icmp(entries[i], "samples"))
+                continue; /* the arcade games' samples (MAME's, beside them: subroc3d.zip), not games */
+#endif
             if (scan_game_folder(lib, full, entries[i]) && depth < 3)
             {
                 if (sub_count == sub_cap)
@@ -1379,6 +1468,20 @@ static void scan_root(Library *lib, const char *root)
         int rank = image_rank(entries[i]);
         if (rank == 0 || (rank == 1 && root_has_sheet))
             continue;
+#if defined(STATION_STEREO)
+        {
+            /* an arcade game's other ROM sets: one game, its best set beside it (the others are offered as it starts) */
+            const StereoArcadeSet *set = stereo_arcade_set(entries[i]);
+            bool better = false;
+            for (int k = 0; set && k < n && !better; ++k)
+            {
+                const StereoArcadeSet *other = k != i ? stereo_arcade_set(entries[k]) : NULL;
+                better = other && !strcmp(other->key, set->key) && other->rank < set->rank;
+            }
+            if (better)
+                continue;
+        }
+#endif
         Game *g = add_game(lib);
         if (!g)
             break; /* the library is full */
@@ -1444,12 +1547,61 @@ static void drop_same_path(Library *lib)
     lib->count = kept;
 }
 
+#if defined(STATION_EMBEDDED)
+/* Inside another app: the host names its games (Supermodel: Games.xml's titles); a file it doesn't know as a game (a
+ * BIOS, a part of another set) is left off the shelf. A game's sets (its regions and revisions) are one game on the
+ * shelf: its best set (the host's first, the console's before a share's), the others hidden and offered as it starts. */
+static void host_titles(Library *lib)
+{
+    int kept = 0;
+    for (int i = 0; i < lib->count; ++i)
+    {
+        EmbedGame info;
+        memset(&info, 0, sizeof(info));
+        if (!embed_game_info(lib->games[i].path, &info))
+            continue;
+        if (kept != i)
+            lib->games[kept] = lib->games[i];
+        Game *g = &lib->games[kept];
+        str_copy(g->title, sizeof(g->title), info.title);
+        str_copy(g->set, sizeof(g->set), info.set[0] ? info.set : g->path);
+        str_copy(g->version, sizeof(g->version), info.version);
+        str_copy(g->maker, sizeof(g->maker), info.maker);
+        str_copy(g->board, sizeof(g->board), info.board);
+        str_copy(g->about, sizeof(g->about), info.about);
+        g->year = info.year;
+        g->set_rank = info.rank * 2 + (strncmp(g->path, "/nfs/", 5) == 0);
+        g->set_hidden = false;
+        ++kept;
+    }
+    if (kept != lib->count)
+        SwanStationPS5_log("library: %d files that are not games left off the shelf", lib->count - kept);
+    lib->count = kept;
+    int hidden = 0;
+    for (int i = 0; i < lib->count; ++i)
+        for (int k = 0; k < lib->count && !lib->games[i].set_hidden; ++k)
+        {
+            const Game *a = &lib->games[i], *b = &lib->games[k];
+            if (k != i && !strcmp(a->set, b->set) && (b->set_rank < a->set_rank || (b->set_rank == a->set_rank && k < i)))
+            {
+                lib->games[i].set_hidden = true;
+                ++hidden;
+            }
+        }
+    if (hidden)
+        SwanStationPS5_log("library: %d other sets of games kept for their games' version menus", hidden);
+}
+#endif
+
 void library_scan_append(Library *lib, const char *const *roots, int root_count)
 {
     for (int i = 0; i < root_count; ++i)
         if (path_is_dir(roots[i]))
             scan_root(lib, roots[i]);
     drop_same_path(lib);
+#if defined(STATION_EMBEDDED)
+    host_titles(lib);
+#endif
     if (lib->count > 1)
         qsort(lib->games, (size_t)lib->count, sizeof(Game), cmp_games);
     serial_cache_save();

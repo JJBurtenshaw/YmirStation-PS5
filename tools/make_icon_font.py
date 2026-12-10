@@ -27,7 +27,7 @@ device-floppy history code adjustments refresh door-exit chevron-right chevron-l
 chevron-up chevron-down star heart clock world disc photo language settings arrows-sort
 user wifi wifi-off download check x lock alert-triangle category list-details
 rotate palette player-pause arrows-exchange keyboard hand-finger brand-speedtest
-cards folder search layout-grid circle-check circle-x player-track-next
+cards folder search layout-grid circle-check circle-x player-track-next cardboards
 """.split()
 
 

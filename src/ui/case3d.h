@@ -52,6 +52,9 @@ float case3d_max_pitch(void);
 /* The launch animation of the case drawn next (case3d_draw takes it and forgets it): `open` (0..1) swings its lid open on
  * the hinge, `spin` (radians) turns the CD on its tray; `in_tray`: the CD stays flat on the tray, without lifting or growing. */
 void case3d_launch(float open, float spin, bool in_tray);
+/* Forgets what was set for the next case (its launch, its disc or cartridge's scan, turning round) when no case is drawn
+ * after all (StereoStation's arcade posters) */
+void case3d_skip(void);
 /* The next case drawn's disc or cartridge is this picture of it (another frontend's scan: a whole disc, square; a
  * cartridge or HuCard, its background clear), instead of the CD's printed ring over the cover or the generic cartridge
  * with the cover as its label; NULL (or not called): those. Taken by the next case3d_draw only. */
@@ -102,6 +105,10 @@ void case3d_matte(bool on);
 /* One case centred on (cx, cy), `h` pixels tall. `yaw` turns it about the vertical axis (radians, positive takes its
  * right edge away from the camera), `pitch` about the horizontal one (positive takes its top away). `cover` is the front art (NULL: a plain card). `tint` shades it (rgb) and fades
  * it (alpha), like the flat covers' tint. `reflection` adds the mirror image on the floor below. */
+/* The next case's place in the PS VR2 headset's 3D shelf: `pixels` further back than the shelf's middle (the
+ * difference between the eyes' pictures, in canvas pixels). Taken by the next case3d_draw only; nothing without the
+ * headset. Each case is drawn once for the TV and once from each eye when plat_draw_eyes says so. */
+void case3d_stereo_push(float pixels);
 void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, float pitch, uint32_t tint,
                  bool reflection);
 

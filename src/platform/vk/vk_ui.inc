@@ -40,6 +40,7 @@ typedef struct
     VkDescriptorSet set; /* the texture as it was when drawn: a texture freed later in the frame still draws */
     bool opaque;         /* drawn without blending: the texture's alpha is ignored */
     int clip[4];         /* x, y, w, h in canvas pixels; w <= 0: none */
+    int view;            /* who sees it: UI_VIEW_ALL, or the TV alone, or one eye (vkp_ui_view) */
     uint32_t first, count;
 } UiBatch;
 
@@ -60,6 +61,7 @@ static struct
     VkPipelineLayout layout;
     VkPipeline pipeline, pipeline_opaque;
     bool opaque; /* the mode the next draws are in */
+    int view;    /* the next draws' view (vkp_ui_view) */
     VkDescriptorPool pool;
     VkSampler smooth, nearest;
     VkBuffer vbuf[FRAMES];
@@ -449,6 +451,9 @@ static bool ui_create(char *error, size_t size)
     gp.pDynamicState = &ds;
     gp.layout = U.layout;
     gp.renderPass = V.pass;
+#if defined(VKP_UI_PIPELINE_PNEXT)
+    gp.pNext = VKP_UI_PIPELINE_PNEXT; /* a Station inside another app: the host's dynamic rendering */
+#endif
     VkResult r = vkCreateGraphicsPipelines(V.device, VK_NULL_HANDLE, 1, &gp, NULL, &U.pipeline);
     if (r == VK_SUCCESS)
     {
@@ -612,7 +617,17 @@ void vkp_ui_begin(uint32_t clear_argb)
     U.game_at = -1;
     U.force_new = false;
     U.opaque = false;
+    U.view = UI_VIEW_ALL;
     U.clip[0] = U.clip[1] = U.clip[2] = U.clip[3] = 0;
+}
+
+/* Who sees the next draws: everyone (UI_VIEW_ALL, the default), the TV alone, or the headset's left or right eye
+ * (RedStation's 3D shelf: the boxes drawn once for the TV and once from each eye; vk_mirror.inc draws the eyes' views
+ * for the headset) */
+void vkp_ui_view(int view)
+{
+    if (view != U.view)
+        U.view = view, U.force_new = true;
 }
 
 /* The game's picture goes here in the list: what was drawn so far is under it (the border, the TV), what comes
@@ -674,6 +689,7 @@ void vkp_ui_draw(int id, const VkpUiVertex *v, int count)
         b = &U.batches[U.nbatches++];
         b->set = set;
         b->opaque = U.opaque;
+        b->view = U.view;
         memcpy(b->clip, U.clip, sizeof(U.clip));
         b->first = U.nverts;
         b->count = 0;
@@ -699,8 +715,9 @@ static void ui_prepare(int f)
         memcpy(U.vmap[f], U.verts, (size_t)U.nverts * sizeof(UiVertex));
 }
 
-/* The batches from..to-1 */
-static void ui_record(VkCommandBuffer cb, int f, int from, int to)
+/* The batches from..to-1 that `eye` sees (-1: the TV's screen, 0 / 1: the headset's left / right eye), drawn into an
+ * image of `extent` (the canvas scaled to it) */
+static void ui_record_view(VkCommandBuffer cb, int f, int from, int to, int eye, VkExtent2D extent)
 {
     if (!U.ready || from >= to)
         return;
@@ -710,12 +727,15 @@ static void ui_record(VkCommandBuffer cb, int f, int from, int to)
     vkCmdBindVertexBuffers(cb, 0, 1, &U.vbuf[f], &zero);
     float screen[2] = {(float)V.cw, (float)V.ch};
     vkCmdPushConstants(cb, U.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(screen), screen);
-    const float kx = (float)V.extent.width / V.cw, ky = (float)V.extent.height / V.ch;
+    const float kx = (float)extent.width / V.cw, ky = (float)extent.height / V.ch;
     VkDescriptorSet bound = VK_NULL_HANDLE;
     int clip[4] = {-1, 0, 0, 0};
+    const int mine = eye < 0 ? UI_VIEW_TV : eye == 0 ? UI_VIEW_LEFT : UI_VIEW_RIGHT;
     for (int i = from; i < to; ++i)
     {
         const UiBatch *b = &U.batches[i];
+        if (b->view != UI_VIEW_ALL && b->view != mine)
+            continue;
         if (memcmp(clip, b->clip, sizeof(clip)) != 0)
         {
             memcpy(clip, b->clip, sizeof(clip));
@@ -728,10 +748,10 @@ static void ui_record(VkCommandBuffer cb, int f, int from, int to)
                     x0 = 0;
                 if (y0 < 0)
                     y0 = 0;
-                if (x1 > (int)V.extent.width)
-                    x1 = (int)V.extent.width;
-                if (y1 > (int)V.extent.height)
-                    y1 = (int)V.extent.height;
+                if (x1 > (int)extent.width)
+                    x1 = (int)extent.width;
+                if (y1 > (int)extent.height)
+                    y1 = (int)extent.height;
                 scissor.offset.x = x0;
                 scissor.offset.y = y0;
                 scissor.extent.width = x1 > x0 ? (uint32_t)(x1 - x0) : 0;
@@ -740,7 +760,7 @@ static void ui_record(VkCommandBuffer cb, int f, int from, int to)
             else
             {
                 scissor.offset.x = scissor.offset.y = 0;
-                scissor.extent = V.extent;
+                scissor.extent = extent;
             }
             vkCmdSetScissor(cb, 0, 1, &scissor);
         }
@@ -758,6 +778,26 @@ static void ui_record(VkCommandBuffer cb, int f, int from, int to)
             vkCmdDraw(cb, b->count, 1, b->first, 0);
     }
     /* whatever draws next (the game's picture) starts with the whole screen */
-    VkRect2D full = {{0, 0}, V.extent};
+    VkRect2D full = {{0, 0}, extent};
     vkCmdSetScissor(cb, 0, 1, &full);
+}
+
+/* for vk_mirror.inc */
+static bool ui_ready_now(void)
+{
+    return U.ready;
+}
+static int ui_batch_count(void)
+{
+    return U.nbatches;
+}
+static void ui_clear_colour(float rgba[4])
+{
+    memcpy(rgba, U.clear, sizeof(U.clear));
+}
+
+/* The batches from..to-1, on the TV's screen */
+static void ui_record(VkCommandBuffer cb, int f, int from, int to)
+{
+    ui_record_view(cb, f, from, to, -1, V.extent);
 }

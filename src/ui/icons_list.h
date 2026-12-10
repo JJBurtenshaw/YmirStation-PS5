@@ -58,9 +58,10 @@ enum Icon
     ICON_CIRCLE_CHECK = 0xea67,
     ICON_CIRCLE_X = 0xea6a,
     ICON_PLAYER_TRACK_NEXT = 0xed4b,
+    ICON_CARDBOARDS = 0xed74,
 };
 
-#define ICON_COUNT 54
+#define ICON_COUNT 55
 static const int ICON_CODEPOINTS[ICON_COUNT] = {
     0xeb0b,
     0xeaa2,
@@ -116,6 +117,7 @@ static const int ICON_CODEPOINTS[ICON_COUNT] = {
     0xea67,
     0xea6a,
     0xed4b,
+    0xed74,
 };
 
 #endif
