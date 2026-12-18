@@ -65,11 +65,13 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -1392,9 +1394,18 @@ RETRO_API bool retro_dp(const char *path, char *out, size_t size) {
         if (!DiscHeader(path, header)) {
             return false;
         }
+        // Games whose disc lists the Virtua Gun but that don't start with it in port 1: Automatic gives them the
+        // Control Pad (the gun can still be chosen in Settings > Controls). Die Hard Trilogy stays on a black screen
+        // with Ymir's Virtua Gun connected; only Die Hard with a Vengeance, one of its three games, takes the gun.
+        static constexpr std::string_view kNoGunAtStart[] = {
+            "T-16103H", // Die Hard Trilogy (Europe, USA)
+            "GS-9123",  // Die Hard Trilogy (Japan)
+        };
+        const bool no_gun = std::ranges::find(kNoGunAtStart, std::string_view{header.productNumber}) !=
+                            std::end(kNoGunAtStart);
         std::string codes;
         for (const char c : header.rawCompatPeripherals) {
-            if (c >= 'A' && c <= 'Z' && codes.size() + 1 < size) {
+            if (c >= 'A' && c <= 'Z' && !(no_gun && c == 'G') && codes.size() + 1 < size) {
                 codes += c;
             }
         }
