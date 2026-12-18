@@ -2468,6 +2468,16 @@ static const Entry ENTRIES[] = {
       "Versão atual: %s. Suas configurações serão importadas. Se tiver algum problema, use a opção \"Restaurar configurações de fábrica\" no menu Configurações -> Sistema.",
       "Versión actual: %s. Tu configuración se importará. Si tienes algún problema, usa la opción \"Restablecer configuración de fábrica\" del menú Configuración -> Sistema.",
       "現在のバージョン: %s。設定は引き継がれます。問題が起きたときは、設定 -> システムの「工場出荷時の設定に戻す」を使ってください。"}},
+    {{"Quit to the shelf?",
+      "Revenir à l'étagère ?",
+      "Voltar para a estante?",
+      "¿Volver a la estantería?",
+      "棚に戻りますか？"}},
+    {{"The game stops and the shelf opens. Anything you haven't saved will be lost.",
+      "Le jeu s'arrête et l'étagère s'ouvre. Ce que vous n'avez pas sauvegardé sera perdu.",
+      "O jogo para e a estante se abre. O que você não salvou será perdido.",
+      "El juego se detiene y se abre la estantería. Lo que no hayas guardado se perderá.",
+      "ゲームを終了して棚に戻ります。セーブしていない内容は失われます。"}},
     {{"Reset the game?",
       "Réinitialiser le jeu ?",
       "Reiniciar o jogo?",
@@ -2778,7 +2788,7 @@ static const Entry ENTRIES[] = {
     {{"TurboStation-PS5 by JJBurtenshaw. The emulator is Geargrafx, by Ignacio Sanchez (drhelius); the interface is SwanStationPS5's, by AngelXex.", "TurboStation-PS5 par JJBurtenshaw. L'émulateur est Geargrafx, d'Ignacio Sanchez (drhelius) ; l'interface est celle de SwanStationPS5, d'AngelXex.", "TurboStation-PS5 por JJBurtenshaw. O emulador é o Geargrafx, de Ignacio Sanchez (drhelius); a interface é a do SwanStationPS5, de AngelXex.", "TurboStation-PS5 por JJBurtenshaw. El emulador es Geargrafx, de Ignacio Sanchez (drhelius); la interfaz es la de SwanStationPS5, de AngelXex.", "JJBurtenshaw による TurboStation-PS5。エミュレーターは Ignacio Sanchez（drhelius）の Geargrafx、画面は AngelXex の SwanStationPS5 のものです。"}},
     {{"TurboStation-PS5", "TurboStation-PS5", "TurboStation-PS5", "TurboStation-PS5", "TurboStation-PS5"}},
 #endif
-#if defined(STATION_SUPERMODEL)
+#if defined(STATION_ARCADE_SHELF)
 #include "i18n_supermodel.inc"
 #endif
 #include "i18n_swanstation.inc"
