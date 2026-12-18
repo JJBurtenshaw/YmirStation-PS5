@@ -388,6 +388,34 @@ void gg_retro_cheat_reset(void);
 void gg_retro_cheat_set(unsigned, bool, const char *);
 static const CoreApi GEARGRAFX = CORE_API("Geargrafx", gg_);
 #define APP_CORE (&GEARGRAFX)
+#elif defined(STATION_ODIN)
+/* OdinStation: Odin, the SEGA Hikaru and Gaelco arcade emulator (tools/build-odin.sh), through OdinStation's own
+ * libretro core for its Gaelco 3D board (cores/odin/odin_libretro.cpp), renamed odin_retro_*. The board draws its
+ * picture on the CPU: frames arrive through video_cb as XRGB8888. */
+void odin_retro_set_environment(retro_environment_t);
+void odin_retro_set_video_refresh(retro_video_refresh_t);
+void odin_retro_set_audio_sample(retro_audio_sample_t);
+void odin_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void odin_retro_set_input_poll(retro_input_poll_t);
+void odin_retro_set_input_state(retro_input_state_t);
+void odin_retro_init(void);
+void odin_retro_deinit(void);
+bool odin_retro_load_game(const struct retro_game_info *);
+void odin_retro_unload_game(void);
+void odin_retro_get_system_av_info(struct retro_system_av_info *);
+void odin_retro_set_controller_port_device(unsigned, unsigned);
+void odin_retro_run(void);
+void odin_retro_reset(void);
+size_t odin_retro_serialize_size(void);
+bool odin_retro_serialize(void *, size_t);
+bool odin_retro_unserialize(const void *, size_t);
+void *odin_retro_get_memory_data(unsigned);
+size_t odin_retro_get_memory_size(unsigned);
+void odin_retro_cheat_reset(void);
+void odin_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi ODIN = CORE_API("Odin", odin_);
+static char odin_core_message[256]; /* why the core refused a game (a missing file...): host_load shows it */
+#define APP_CORE (&ODIN)
 #elif defined(STATION_MD)
 /* MegaStation: BlastEm, the Mega Drive / Genesis and Sega CD emulator (tools/build-blastem.sh), its libretro core
  * renamed md_retro_*. It draws in software (XRGB8888, through video_cb) and reads the game's files itself. */
@@ -628,6 +656,62 @@ static const StereoGame *stereo_game_for(const char *path)
     return NULL;
 }
 
+#elif defined(STATION_NAOMI)
+/* NaomiStation: Flycast, the Naomi / Naomi 2 / Atomiswave (and Dreamcast) emulator (tools/build-flycast.sh,
+ * tools/flycast-ps5.patch), its libretro core renamed fc_retro_*. It draws through Vulkan, as SwanStation does: it asks
+ * for a context (SET_HW_RENDER), makes its device through the negotiation interface and hands over a finished image
+ * each frame (set_image). */
+void fc_retro_set_environment(retro_environment_t);
+void fc_retro_set_video_refresh(retro_video_refresh_t);
+void fc_retro_set_audio_sample(retro_audio_sample_t);
+void fc_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void fc_retro_set_input_poll(retro_input_poll_t);
+void fc_retro_set_input_state(retro_input_state_t);
+void fc_retro_init(void);
+void fc_retro_deinit(void);
+bool fc_retro_load_game(const struct retro_game_info *);
+void fc_retro_unload_game(void);
+void fc_retro_get_system_av_info(struct retro_system_av_info *);
+void fc_retro_set_controller_port_device(unsigned, unsigned);
+void fc_retro_run(void);
+void fc_retro_reset(void);
+size_t fc_retro_serialize_size(void);
+bool fc_retro_serialize(void *, size_t);
+bool fc_retro_unserialize(const void *, size_t);
+void *fc_retro_get_memory_data(unsigned);
+size_t fc_retro_get_memory_size(unsigned);
+void fc_retro_cheat_reset(void);
+void fc_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi FLYCAST = CORE_API("Flycast", fc_);
+#define APP_CORE (&FLYCAST)
+#elif defined(STATION_XBASED)
+/* ChihiroStation: xbased, the Sega Chihiro (and original Xbox) emulator (tools/build-xbased.sh), through
+ * ChihiroStation's own libretro core for it (cores/xbased/xbased_libretro.c), renamed xbased_retro_*. It draws through
+ * Vulkan on a device it makes through the negotiation interface, from threads of its own (the queue's lock: hw_start),
+ * and hands over each finished frame (set_image). */
+void xbased_retro_set_environment(retro_environment_t);
+void xbased_retro_set_video_refresh(retro_video_refresh_t);
+void xbased_retro_set_audio_sample(retro_audio_sample_t);
+void xbased_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void xbased_retro_set_input_poll(retro_input_poll_t);
+void xbased_retro_set_input_state(retro_input_state_t);
+void xbased_retro_init(void);
+void xbased_retro_deinit(void);
+bool xbased_retro_load_game(const struct retro_game_info *);
+void xbased_retro_unload_game(void);
+void xbased_retro_get_system_av_info(struct retro_system_av_info *);
+void xbased_retro_set_controller_port_device(unsigned, unsigned);
+void xbased_retro_run(void);
+void xbased_retro_reset(void);
+size_t xbased_retro_serialize_size(void);
+bool xbased_retro_serialize(void *, size_t);
+bool xbased_retro_unserialize(const void *, size_t);
+void *xbased_retro_get_memory_data(unsigned);
+size_t xbased_retro_get_memory_size(unsigned);
+void xbased_retro_cheat_reset(void);
+void xbased_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi XBASED = CORE_API("xbased", xbased_);
+#define APP_CORE (&XBASED)
 #elif defined(STATION_TEST_CORE)
 /* StubStation, and a new system until its emulator is in: the built-in test core (src/core/stub_core.c),
  * stub_retro_*. The emulator takes its place:
@@ -661,6 +745,7 @@ static const CoreApi STUB = CORE_API("Stub", stub_);
 #endif
 
 static const CoreApi *core = APP_CORE;
+static bool load_game_drawing(const struct retro_game_info *info); /* (below host_load) */
 #if defined(STATION_STEREO)
 /* before each frame: the game's 3D kept on */
 static void stereo_game_frame(void)
@@ -705,6 +790,9 @@ static bool options_dirty;
 static const Paths *host_paths;
 /* The game being loaded, for the HD texture pack check. */
 static char loading_path[SwanStationPS5_PATH_MAX];
+#if defined(STATION_NAOMI)
+static bool naomi_turntables; /* Crackin' DJ: its two turntables on the two sticks (RETRO_DEVICE_MOUSE) */
+#endif
 static bool sbi_missing; /* the core refused the disc: a libcrypt game with no SBI file */
 extern const Paths *app_paths(void);
 static PadState pad_state[SwanStationPS5_MAX_PADS];
@@ -2096,6 +2184,25 @@ static void snes_prepare_firmware(void)
 }
 #endif
 
+#if defined(STATION_NAOMI)
+/* NaomiStation: Flycast's options (shell/libretro/libretro_core_options.h, "reicast_" for its libretro history); the
+ * rest stay its defaults. The cabinet's Test and Service buttons on L3 and R3 (Flycast's own places for them), a coin
+ * on a tap of the touchpad (Select), Start on Options. Drawn at 1440x1080, a 1080p screen's height (a vertical game
+ * turned upright is 1080 high too). */
+static void apply_naomi_options(const Settings *s)
+{
+    (void)s;
+    set_option("reicast_allow_service_buttons", "enabled");
+    set_option("reicast_internal_resolution", "1440x1080");
+    set_option("reicast_threaded_rendering", "enabled");
+    set_option("reicast_boot_to_bios", "disabled");
+    /* one vblank each frame the app runs, drawn or not: the app paces the game by its clock, so a game drawing at
+     * 30 fps (King of Route 66) or a loading screen would otherwise hand over two or more frames of sound at once,
+     * and the queue grew until it was dropped (chopped voices) */
+    set_option("reicast_vblank_pacing", "enabled");
+}
+#endif
+
 static void apply_settings_to_options(const Settings *s)
 {
 #if defined(SwanStationPS5_CORE_YMIR)
@@ -2132,6 +2239,12 @@ static void apply_settings_to_options(const Settings *s)
     if (core == &GEARSYSTEM || core == &MESEN || STEREO_MAME)
     {
         apply_stereo_options(s);
+        return;
+    }
+#elif defined(STATION_NAOMI)
+    if (core == &FLYCAST)
+    {
+        apply_naomi_options(s);
         return;
     }
 #endif
@@ -2186,6 +2299,18 @@ static void hw_queue_noop(void *handle)
 {
     (void)handle; /* one thread submits: no lock needed */
 }
+#if defined(STATION_CHIHIRO)
+static void hw_queue_lock(void *handle)
+{
+    (void)handle;
+    vkp_queue_lock(); /* the presenter's lock (vk_present.c): a core that submits from threads of its own */
+}
+static void hw_queue_unlock(void *handle)
+{
+    (void)handle;
+    vkp_queue_unlock();
+}
+#endif
 static void hw_set_signal_semaphore(void *handle, VkSemaphore semaphore)
 {
     (void)handle, (void)semaphore;
@@ -2244,8 +2369,14 @@ static bool hw_start(char *error, size_t size)
     hw_interface.get_sync_index_mask = hw_get_sync_index_mask;
     hw_interface.set_command_buffers = hw_set_command_buffers;
     hw_interface.wait_sync_index = hw_wait_sync_index;
+#if defined(STATION_CHIHIRO)
+    (void)hw_queue_noop;
+    hw_interface.lock_queue = hw_queue_lock; /* xbased submits from its render and present threads */
+    hw_interface.unlock_queue = hw_queue_unlock;
+#else
     hw_interface.lock_queue = hw_queue_noop;
     hw_interface.unlock_queue = hw_queue_noop;
+#endif
     hw_interface.set_signal_semaphore = hw_set_signal_semaphore;
     hw_running = true;
     if (hw.context_reset)
@@ -2555,6 +2686,20 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
         *(const char **)data = host_paths->bios;
         return true;
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: /* where the core keeps its shader cache */
+#if defined(STATION_ODIN)
+        { /* Odin's game list, odin-games.json, is one of the app's assets (cores/odin/odin_libretro.cpp) */
+            static char odin_assets[512];
+            if (!odin_assets[0])
+            {
+                plat_asset_path(odin_assets, sizeof(odin_assets), "odin-games.json");
+                char *slash = strrchr(odin_assets, '/');
+                if (slash)
+                    *slash = '\0';
+            }
+            *(const char **)data = odin_assets;
+            return true;
+        }
+#endif
         *(const char **)data = host_paths->cache;
         return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
@@ -2657,6 +2802,10 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
             return true;
         }
 #endif
+#if defined(STATION_ODIN)
+        if (msg && msg[0] && !loaded && !odin_core_message[0]) /* Odin's first reason for refusing a game: host_load shows it */
+            str_copy(odin_core_message, sizeof(odin_core_message), msg);
+#endif
 #if defined(STATION_MD)
         if (msg && msg[0] && !loaded) /* BlastEm says why it refused a game: host_load shows it */
         {
@@ -2691,7 +2840,17 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_SET_HW_RENDER:
     {
         struct retro_hw_render_callback *cb = data;
-        if (core != &SWANSTATION || cb->context_type != RETRO_HW_CONTEXT_VULKAN || !vkp_describe()[0])
+        /* SwanStation; OdinStation's core for the Hikaru, whose renderer is Odin's Vulkan one; NaomiStation's Flycast */
+#if defined(STATION_ODIN)
+        const bool renders = core == &SWANSTATION || core == &ODIN;
+#elif defined(STATION_NAOMI)
+        const bool renders = core == &SWANSTATION || core == &FLYCAST;
+#elif defined(STATION_XBASED)
+        const bool renders = core == &SWANSTATION || core == &XBASED;
+#else
+        const bool renders = core == &SWANSTATION;
+#endif
+        if (!renders || cb->context_type != RETRO_HW_CONTEXT_VULKAN || !vkp_describe()[0])
             return false;
         hw = *cb;
         hw_requested = true;
@@ -3217,6 +3376,12 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
             return (int16_t)(p->buttons & 0xffff);
         return id < 16 ? (int16_t)((p->buttons >> id) & 1) : 0;
     case RETRO_DEVICE_ANALOG:
+#if defined(STATION_NAOMI)
+        /* Crackin' DJ's fader (the left stick's X to Flycast) on the triggers, so the sticks only spin the
+         * turntables: L2 slides it left, R2 right, as far as each is pressed */
+        if (naomi_turntables && index == RETRO_DEVICE_INDEX_ANALOG_LEFT && id == RETRO_DEVICE_ID_ANALOG_X)
+            return (int16_t)((p->r2 * 128 + (p->r2 >> 1)) - (p->l2 * 128 + (p->l2 >> 1)));
+#endif
         if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT)
             return id == RETRO_DEVICE_ID_ANALOG_X ? p->lx : p->ly;
         if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT)
@@ -3233,6 +3398,22 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
         }
         return 0;
     case RETRO_DEVICE_MOUSE:
+#if defined(STATION_NAOMI)
+        /* Flycast reads a Naomi game's rotary encoders (trackballs, dials, Crackin' DJ's turntables) as the mouse's
+         * motion: the sticks turn them, as far each frame as they are pushed. Crackin' DJ: the left turntable on the
+         * left stick, the right one on the right stick, both by pushing up or down; the others: the left stick's X
+         * and Y. */
+        if (id == RETRO_DEVICE_ID_MOUSE_X || id == RETRO_DEVICE_ID_MOUSE_Y)
+        {
+            int16_t axis;
+            if (naomi_turntables)
+                axis = id == RETRO_DEVICE_ID_MOUSE_X ? (int16_t)-p->ly : p->ry;
+            else
+                axis = id == RETRO_DEVICE_ID_MOUSE_X ? p->lx : p->ly;
+            const int dead = 4000, v = axis > dead ? axis - dead : axis < -dead ? axis + dead : 0;
+            return (int16_t)((id == RETRO_DEVICE_ID_MOUSE_X ? p->mouse_dx : p->mouse_dy) + v / 640);
+        }
+#endif
         switch (id)
         {
         case RETRO_DEVICE_ID_MOUSE_X: return p->mouse_dx;
@@ -3590,7 +3771,8 @@ static bool zip_ext_is_rom(const char *ext)
     return false;
 }
 
-static bool zip_game_unpack(const char *zip, char *out, size_t out_size, char *error, size_t error_size)
+/* (NaomiStation: unused, Flycast opens the zip itself) */
+__attribute__((unused)) static bool zip_game_unpack(const char *zip, char *out, size_t out_size, char *error, size_t error_size)
 {
     struct stat st;
     void *data = NULL;
@@ -3714,10 +3896,20 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     bios_unzip(paths->bios); /* a BIOS zip added since: the core (Ymir looks itself) finds its files */
 #endif
     str_copy(loading_path, sizeof(loading_path), game_path);
-#if defined(STATION_ROM_EXTENSIONS)
+#if defined(STATION_NAOMI)
+    {
+        const char *slash = strrchr(game_path ? game_path : "", '/');
+        naomi_turntables = !strncasecmp(slash ? slash + 1 : (game_path ? game_path : ""), "crackndj", 8);
+    }
+#endif
+    /* (NaomiStation, ChihiroStation: the core reads MAME's sets from the zips themselves, its parent's and the BIOS's
+     * too: never unpacked) */
+#if defined(STATION_ROM_EXTENSIONS) && !defined(STATION_MAME_FOLDER)
     static char unzipped[SwanStationPS5_PATH_MAX];
 #if defined(STATION_STEREO)
     if (!str_icmp(path_ext(game_path), "zip") && !stereo_arcade(game_path))
+#elif defined(STATION_ODIN)
+    if (false) /* a MAME set: Odin opens the zip itself (and its shared sets beside it), by the game list's CRCs */
 #else
     if (!str_icmp(path_ext(game_path), "zip"))
 #endif
@@ -3851,11 +4043,18 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
 #endif
     sbi_missing = false;
     core_stopped = false;
-    if (!core->load_game(&info))
+#if defined(STATION_ODIN)
+    odin_core_message[0] = '\0';
+#endif
+    if (!load_game_drawing(&info))
     {
         snprintf(error, error_size, "%s",
                  sbi_missing ? "This game has libcrypt protection: put its .sbi file next to the disc."
                              : "The core could not load this game.");
+#if defined(STATION_ODIN)
+        if (odin_core_message[0])
+            snprintf(error, error_size, "%s", odin_core_message);
+#endif
 #if defined(STATION_MD)
         if (md_core_message[0])
             snprintf(error, error_size, "%s", md_core_message);
@@ -4041,6 +4240,52 @@ bool host_frame_ahead(void)
     return false;
 #endif
 }
+
+static void (*load_frame)(float progress);
+
+void host_set_load_frame(void (*frame)(float progress))
+{
+    load_frame = frame;
+}
+
+#if defined(STATION_NAOMI)
+#include <SDL2/SDL.h>
+/* Flycast loads the game (its ROMs, its GD-ROM decrypted) on a thread of its own, as its own front end does, while the
+ * app draws the loading bar from flycast_load_progress (tools/flycast-ps5.patch) */
+float flycast_load_progress(void);
+static const struct retro_game_info *load_info;
+static SDL_atomic_t load_done;
+static bool load_ok;
+
+static int load_main(void *unused)
+{
+    (void)unused;
+    load_ok = core->load_game(load_info);
+    SDL_AtomicSet(&load_done, 1);
+    return 0;
+}
+
+static bool load_game_drawing(const struct retro_game_info *info)
+{
+    if (!load_frame)
+        return core->load_game(info);
+    load_info = info;
+    load_ok = false;
+    SDL_AtomicSet(&load_done, 0);
+    SDL_Thread *t = SDL_CreateThreadWithStackSize(load_main, "game-load", 16u << 20, NULL);
+    if (!t)
+        return core->load_game(info);
+    while (!SDL_AtomicGet(&load_done))
+        load_frame(flycast_load_progress());
+    SDL_WaitThread(t, NULL);
+    return load_ok;
+}
+#else
+static bool load_game_drawing(const struct retro_game_info *info)
+{
+    return core->load_game(info);
+}
+#endif
 
 void host_unload(void)
 {

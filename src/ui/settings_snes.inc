@@ -128,16 +128,6 @@ static const Row SNES_FIRMWARE_ROW[] = {
      K_ACTION, APPLY_NOW, SP_PAGE, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
-static const Row SNES_CREDITS[] = {
-    /* About's credits: who made the app, the interface and the emulator (everyone else: Credits and licences) */
-    {NULL, "Made by", SwanStationPS5_TITLE "-PS5, by JJBurtenshaw.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"JJBurtenshaw"}, 1, 0, NULL},
-    {NULL, "Interface", "The interface, SwanStationPS5's, by AngelXex.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"AngelXex"}, 1, 0, NULL},
-    {NULL, "Emulator", "bsnes, the Super Nintendo emulator, by Near (byuu) and its contributors.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"Near"}, 1, 0, NULL},
-};
-
 static const Row SNES_PEOPLE[] = {
     {"People", "Who's playing", "Profiles: each person keeps their own saves, save states, settings, play time and favourites. Games and covers are shared.",
      K_ACTION, APPLY_NOW, SP_WHO, true, NO_FIELD, NULL, 0, 0, NULL},
@@ -166,7 +156,7 @@ static const StationSwap STATION_SWAPS[] = {
     SWAP(CONTROLS, "Touchpad as a mouse", SNES_MOUSE),
     DROP(CONTROLS, "Light gun"),
     DROP(CONTROLS, "Stick response"),
-    SWAP(CONTROLS, "Touchpad shortcuts", STATION_HOTKEYS),
+    DROP(CONTROLS, "Touchpad shortcuts"),
     SWAP(LIBRARY, "Memory cards", SNES_SAVES),
     SWAP(LIBRARY, "Jewel cases", SNES_BOXES),
     SWAP(LIBRARY, "Cover lighting", SNES_LIGHTING),
@@ -188,7 +178,7 @@ static const StationSwap STATION_SWAPS[] = {
     SWAP(SYSTEM, "Who's playing", SNES_PEOPLE),
     SWAP(ABOUT, "Version", SNES_VERSION),
     DROP(ABOUT, "BIOS"), /* on System, first: SNES_FIRMWARE_ROW */
-    SWAP(ABOUT, "Created by", SNES_CREDITS),
+    DROP(ABOUT, "Created by"),
     DROP(ABOUT, "Check for updates"),
     DROP(ABOUT, "Check when " SwanStationPS5_TITLE " starts"),
 };

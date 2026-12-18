@@ -50,20 +50,9 @@ static const Row STEREO_LAUNCH[] = {
      K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(cart_animation), OFF_ON, 2, 0, NULL},
 };
 
-
 static const Row STEREO_VERSION[] = {
     {SwanStationPS5_TITLE, "Version", SwanStationPS5_TITLE "-PS5 by JJBurtenshaw: the 3D games of the Master System, the Famicom and the arcade in 3D, on the TV or in a PS VR2 headset, with Gearsystem (by Ignacio Sanchez), Mesen (by Sour) and MAME (by MAMEdev).",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0, NULL},
-};
-
-static const Row STEREO_CREDITS[] = {
-    /* About's credits: who made the app, the interface and the emulator (everyone else: Credits and licences) */
-    {NULL, "Made by", SwanStationPS5_TITLE "-PS5, by JJBurtenshaw.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"JJBurtenshaw"}, 1, 0, NULL},
-    {NULL, "Interface", "The interface, SwanStationPS5's, by AngelXex.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"AngelXex"}, 1, 0, NULL},
-    {NULL, "Emulators", "Gearsystem, the Master System emulator, by Ignacio Sanchez; Mesen, the NES emulator, by Sour; and MAME, the arcade emulator, by MAMEdev; each as a libretro core.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"Ignacio Sanchez, Sour, MAMEdev"}, 1, 0, NULL},
 };
 
 static const Row STEREO_PEOPLE[] = {
@@ -94,7 +83,7 @@ static const StationSwap STATION_SWAPS[] = {
     DROP(CONTROLS, "Touchpad as a mouse"),
     SWAP(CONTROLS, "Light gun", STEREO_GUN),
     DROP(CONTROLS, "Stick response"),
-    SWAP(CONTROLS, "Touchpad shortcuts", STATION_HOTKEYS),
+    DROP(CONTROLS, "Touchpad shortcuts"),
     DROP(LIBRARY, "Memory cards"), /* no Saves screen (STATION_NO_SAVES_SCREEN): none of its games keeps save RAM */
     SWAP(LIBRARY, "Disc animation", STEREO_LAUNCH), /* cartridges only */
     DROP(LIBRARY, "Case size"), /* snap cases, boxes and Disk System cases, each its own size */
@@ -112,7 +101,7 @@ static const StationSwap STATION_SWAPS[] = {
     SWAP(SYSTEM, "Who's playing", STEREO_PEOPLE),
     SWAP(ABOUT, "Version", STEREO_VERSION),
     DROP(ABOUT, "BIOS"),
-    SWAP(ABOUT, "Created by", STEREO_CREDITS),
+    DROP(ABOUT, "Created by"),
     DROP(ABOUT, "Check for updates"),
     DROP(ABOUT, "Check when " SwanStationPS5_TITLE " starts"),
 };
