@@ -1763,7 +1763,7 @@ static int split_two_lines(float size, int weight, float maxw, const char *s, ch
     return 2;
 }
 
-#define SPLASH_TIME 1.8f /* Supermodel: the name as the app opens, seconds */
+#define SPLASH_TIME 1.8f /* Supermodel and YmirStation: the name as the app opens, seconds */
 #define SPLASH_FADE 0.6f /* the last of them, fading out */
 #define DETAILS_TEXT_END 436 /* Details: where the line about the game stops, the screenshot under it */
 static void draw_details(const Game *g, float t)
@@ -4551,9 +4551,33 @@ void shelf_screen(uint32_t pressed)
 #if !defined(STATION_ARCADE_SYSTEMS)
 #define STATION_ARCADE_SYSTEMS "Sega Model 1, Model 2, Model 3 and System 32" /* (the profile's, under the logo) */
 #endif
+#define SPLASH_SUBTITLE tr(STATION_ARCADE_SYSTEMS)
+#define SPLASH_WITHOUT_LOGO true
+#else
+#define SPLASH_SUBTITLE NULL /* (a console's logo says what it is) */
+#define SPLASH_WITHOUT_LOGO false /* a console's app: the splash only when its build has a logo (YmirStation's) */
+#endif
     /* once, as the app opens: the name in the theme's colours over its background, fading out onto the shelf */
     {
         static float splash = SPLASH_TIME;
+        /* the app's wide logo (assets/logo.png, from its system's assets; its glow fades into the background), else its name */
+        static PlatTexture *logo;
+        static bool logo_tried;
+        if (splash > 0.0f && !logo_tried)
+        {
+            logo_tried = true;
+            char path[SwanStationPS5_PATH_MAX];
+            plat_asset_path(path, sizeof(path), "logo.png");
+            int lw, lh, ln;
+            uint8_t *rgba = stbi_load(path, &lw, &lh, &ln, 4);
+            if (rgba)
+            {
+                logo = plat_texture_create(rgba, lw, lh, true);
+                stbi_image_free(rgba);
+            }
+            if (!logo && !SPLASH_WITHOUT_LOGO)
+                splash = 0.0f;
+        }
         if (splash > 0.0f)
         {
             const float fade = fminf(splash / SPLASH_FADE, 1.0f), rise = 1.0f - fminf((SPLASH_TIME - splash) / 0.5f, 1.0f);
@@ -4578,43 +4602,27 @@ void shelf_screen(uint32_t pressed)
                 plat_draw_texture(backdrop, 0, 0, plat_width(), plat_height(), argb_alpha(0xffffffffu, a), true);
             else
                 draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(TH_BG | 0xff000000u, a));
-            /* the app's wide logo (assets/logo.png, from Supermodel's build; its glow fades into the background), else its name */
-            static PlatTexture *logo;
-            static bool logo_tried;
-            if (!logo_tried)
-            {
-                logo_tried = true;
-                char path[SwanStationPS5_PATH_MAX];
-                plat_asset_path(path, sizeof(path), "logo.png");
-                int lw, lh, ln;
-                uint8_t *rgba = stbi_load(path, &lw, &lh, &ln, 4);
-                if (rgba)
-                {
-                    logo = plat_texture_create(rgba, lw, lh, true);
-                    stbi_image_free(rgba);
-                }
-            }
+            const char *subtitle = SPLASH_SUBTITLE;
             if (logo)
             {
                 int lw = 1, lh = 1;
                 plat_texture_size(logo, &lw, &lh);
                 const float h = fminf(fminf(plat_height() * 0.6f, 680.0f), plat_width() * 0.7f * lh / lw), w = h * lw / lh;
-                const float top = plat_height() * 0.5f - h * 0.5f - 40.0f + 12.0f * rise;
+                const float top = plat_height() * 0.5f - h * 0.5f - (subtitle ? 40.0f : 0.0f) + 12.0f * rise;
                 plat_draw_texture(logo, CENTER_X - w * 0.5f, top, w, h, argb_alpha(0xffffffffu, a), true);
-                text_draw(CENTER_X, top + h + 28, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
-                          tr(STATION_ARCADE_SYSTEMS));
+                if (subtitle)
+                    text_draw(CENTER_X, top + h + 28, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER, subtitle);
             }
             else
             {
                 const float cy = plat_height() * 0.5f - 60.0f + 12.0f * rise;
                 text_draw(CENTER_X, cy, 96, FONT_BOLD, argb_alpha(TH_TEXT, a), ALIGN_CENTER, SwanStationPS5_TITLE);
                 draw_rrect(CENTER_X - 90, cy + 128, 180, 6, 3, argb_alpha(TH_FOCUS, a));
-                text_draw(CENTER_X, cy + 156, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
-                          tr(STATION_ARCADE_SYSTEMS));
+                if (subtitle)
+                    text_draw(CENTER_X, cy + 156, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER, subtitle);
             }
             splash -= fminf(app.dt, 0.05f); /* (a long first frame doesn't skip it) */
         }
     }
-#endif
     app_draw_toast();
 }
