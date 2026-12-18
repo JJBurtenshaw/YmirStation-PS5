@@ -1,4 +1,6 @@
-<p align="center"><img src="systems/saturn/art/ymirstation-logo.png" width="240" alt="YmirStation logo"></p>
+<p align="center">
+  <img src="systems/saturn/assets/logo.png" width="60%" alt="YmirStation" />
+</p>
 
 # YmirStation-PS5
 
@@ -50,7 +52,21 @@ YmirStation is built to play Saturn games as the console does:
 
 ## What's new
 
-The interface's latest round of improvements, shared by every Station app:
+- **Ymir updated to its latest version** (mainline of 2026-12-17, after its 0.4.3 release). Games that wouldn't start
+  now do: Photo Genic, Super Tempo, Tennis Arena, Shutsudou! Miniskirt Police, SD Gundam G Century S, the Yuukyuu
+  Gensoukyoku games and more than a dozen others, and The House of the Dead and Maximum Force get past the SEGA licence screen. Also
+  fixed: input in NHL 98, the black screen in Die Hard Arcade, sprites in Dark Seed II, D&D Collection and Tokimeki
+  Memorial - Forever with You, slowdown in Shining the Holy Ark's Aborigine Forest, Astal's last boss, NBA Jam TE's
+  menus and Clockwork Knight 2's freeze before its videos. Older save states still load.
+- **Die Hard Trilogy** starts: Automatic gives it the Control Pad (with the Virtua Gun in port 1 it stayed on a black
+  screen). The gun can still be chosen in Settings > Controls for Die Hard with a Vengeance.
+- **A second Virtua Gun** for player 2 in light-gun games, aimed with the second controller.
+- **L3 re-centres the Virtua Gun's aim** (it was R3).
+- **A new opening splash**, with YmirStation's wordmark.
+- **About** keeps no credits in its list: who made the app, the emulator and the interface are in its sidebar, and
+  everyone else in *Credits and licences*.
+
+The interface's earlier round of improvements, shared by every Station app:
 
 - **Brazilian Portuguese** throughout: the Portuguese translation is Português (Brasil), every line reread (tela,
   console, arquivo, controle, salvar).
@@ -207,8 +223,9 @@ Settings > Library > Download missing covers is on.
 | D-pad (and the left stick on the Control Pad) | D-pad |
 | Left stick | the 3D Control Pad's stick, the Arcade Racer's wheel |
 
-**Virtua Gun:** point the DualSense at the screen to aim (motion sensor), R2 fires, L2 reloads, R3 re-centres the aim,
-Options is Start. Two players: with a second controller connected, a light-gun game gets a second Virtua Gun in port 2,
+**Virtua Gun:** point the DualSense at the screen to aim (motion sensor), R2 fires, L2 reloads, L3 re-centres the aim,
+Options is Start. If the shots land beside the crosshair, use the game's own gun calibration (The House of the Dead
+and Maximum Force have one in their options): it's kept in the game's save. Two players: with a second controller connected, a light-gun game gets a second Virtua Gun in port 2,
 aimed with player 2's controller the same way, its crosshair in the next colour along.
 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
