@@ -47,7 +47,7 @@ YS_DIR=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 YMIR_SOURCE=${YMIR_SOURCE:-$HOME/Ymir}
 # The Ymir commit YmirStation is built and tested on: the build checks it out in YMIR_SOURCE (a newer mainline commit
 # can break games, as fd3e4398 did). YMIR_COMMIT=current builds whatever is checked out there.
-YMIR_COMMIT=${YMIR_COMMIT:-aae4b36d} # Ymir 0.4.4-dev (2026-12-17), after the 0.4.3 release
+YMIR_COMMIT=${YMIR_COMMIT:-89f6dfbf} # Ymir 0.4.4-dev (2026-12-17), after the 0.4.3 release (aae4b36d before upstream reworded it)
 SYSTEM=${SYSTEM:-stub}
 GEARGRAFX_SOURCE=${GEARGRAFX_SOURCE:-$HOME/Geargrafx}
 GEARGRAFX_COMMIT=${GEARGRAFX_COMMIT:-1.8.9}
