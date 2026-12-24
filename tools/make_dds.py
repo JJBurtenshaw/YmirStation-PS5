@@ -4,7 +4,8 @@
 """Converts the two 3840x2160 backgrounds to pic0.dds / pic1.dds:
 
     python3 tools/make_dds.py
-        systems/saturn/sce_sys/launch-background-source.png -> pic0.dds and pic1.dds there (YmirStation's)
+        systems/saturn/sce_sys/launch-background-source.png -> pic0.dds there (YmirStation's home screen), and
+        launch-screen-source.png (tools/make-ymirstation-launch-screen.py: with its wordmark) -> pic1.dds
     python3 tools/make_dds.py SRC.png OUT.dds [SRC.png OUT.dds ...]
     python3 tools/make_dds.py --check           # also decode each file and print its PSNR
 
@@ -22,7 +23,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = (3840, 2160)
 PAIRS = [("systems/saturn/sce_sys/launch-background-source.png", "systems/saturn/sce_sys/pic0.dds"),
-         ("systems/saturn/sce_sys/launch-background-source.png", "systems/saturn/sce_sys/pic1.dds")]
+         ("systems/saturn/sce_sys/launch-screen-source.png", "systems/saturn/sce_sys/pic1.dds")]
 WEIGHTS = np.array([0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64], np.float32) / 64.0
 CHUNK = 32768  # blocks per step, to keep memory small
 
