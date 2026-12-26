@@ -17,6 +17,10 @@ Ymir (Sega Saturn emulator, by StrikerX3), mainline, with YmirStation's few PS5 
   with: fmt (MIT), mio (MIT), moodycamel::ConcurrentQueue (Simplified BSD / Boost), xxHash (BSD-2-Clause),
   libchdr (BSD-3-Clause, with zlib, LZMA SDK (public domain), zstd (BSD)), cereal (BSD-3-Clause)
 
+The steering wheel (src/platform/ps5_wheel.c, src/wheel.c): how the PS5 reports it was found by Shadow1363's WheelSupport
+  (GNU GPL v3 or later, https://github.com/Shadow1363/WheelSupport) and thenayr's VIVR
+  (GNU GPL v3, https://github.com/thenayr/vivr)
+
 RADV, Mesa's Vulkan driver for AMD GPUs (PS5 port by Mihawk-99)
   MIT License
   https://gitlab.freedesktop.org/mesa/mesa

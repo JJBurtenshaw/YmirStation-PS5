@@ -245,6 +245,11 @@ typedef struct
     int saturn_pad1;      /* player 1's Saturn controller: 0 Automatic (what the disc says it works with), 1 Control Pad,
                              2 3D Control Pad, 3 Virtua Gun, 4 Arcade Racer (controls_saturn_pad: the one connected) */
     int saturn_pad2;      /* player 2's: 0 Automatic, 1 Control Pad, 2 3D Control Pad, 3 Arcade Racer */
+    int wheel;            /* a G29 steering wheel for player 1: 0 Automatic (games made for the Arcade Racer), 1 Off, 2 every game */
+    int wheel_range;      /* its lock to lock, in degrees: 0 180, 1 270, 2 360, 3 540, 4 900 */
+    int wheel_gas;        /* what its pedals press: 0 Automatic (by the game: src/wheel.c), 1..8 A B C X Y Z L R */
+    int wheel_brake;
+    int wheel_paddles;    /* its paddles (gear down / gear up): 0 Automatic, 1 up / down, 2 down / up, 3 L / R, 4 B / Y, 5 Y / B */
     bool saturn_bup_shared; /* one backup memory for every game, as on the console; off: each game its own */
     bool saturn_crosshair;  /* the Virtua Gun's crosshair where it aims (from 1.0.2's settings: crosshair) */
     int crosshair;          /* Station: a light gun's crosshair, drawn by the app where the controller aims: 0 none, 1 cross,

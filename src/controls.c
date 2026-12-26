@@ -17,6 +17,7 @@
 #include "gamedb.h"
 #include "platform/platform.h"
 #include "ui/draw.h"
+#include "wheel.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -205,6 +206,14 @@ static const char *saturn_codes(const Game *g)
 }
 
 static char playing_codes[20]; /* the game playing's (controls_start) */
+static char playing_title[200];
+
+/* the G29 steering wheel (src/wheel.h) */
+static struct
+{
+    bool on;           /* connected, in a game played with it */
+    WheelState now;
+} W;
 
 static int saturn_pad_from(int player, const char *codes, const Settings *s)
 {
@@ -231,7 +240,53 @@ int controls_saturn_pad_for(int player, const Game *g, const Settings *s)
 
 int controls_saturn_pad(int player, const Settings *s)
 {
+    if (player == 0 && W.on && s->saturn_pad1 == 0)
+    {
+        /* Automatic, with a steering wheel: the controller that suits the game best with one */
+        const int pad = wheel_best_pad(playing_title, playing_codes);
+        return pad == WHEEL_ARCADE_RACER ? SATURN_ARCADE_RACER : pad == WHEEL_3D_PAD ? SATURN_3D_PAD : SATURN_CONTROL_PAD;
+    }
     return saturn_pad_from(player, playing_codes, s);
+}
+
+/* Whether the game playing is one the wheel is for (Settings > Controls > Steering wheel) */
+static bool wheel_wanted(const Game *g, const Settings *s)
+{
+    if (!g || s->wheel == 1 || controls_gun_for(g, s))
+        return false;
+    /* Automatic: the games made for the Arcade Racer, and any game it is chosen for */
+    return s->wheel == 2 || s->saturn_pad1 == 4 || wheel_game(playing_title, playing_codes);
+}
+
+static WheelLayout wheel_layout_now(const Settings *s)
+{
+    const int pad = controls_saturn_pad(0, s);
+    return wheel_layout(pad == SATURN_ARCADE_RACER ? WHEEL_ARCADE_RACER : pad == SATURN_3D_PAD ? WHEEL_3D_PAD : WHEEL_CONTROL_PAD,
+                        playing_title, s->wheel_gas, s->wheel_brake, s->wheel_paddles);
+}
+
+int controls_wheel_poll(PadState pads[SwanStationPS5_MAX_PADS], bool driving, const Settings *s)
+{
+    const bool was = W.on;
+    W.on = plat_wheel_get(&W.now);
+    if (W.on != was)
+    {
+        host_apply_devices(s);
+        static const char *const names[] = {"Control Pad", "3D Control Pad", "Arcade Racer"};
+        if (W.on)
+            SwanStationPS5_log("controls: the steering wheel plays as the %s", names[wheel_layout_now(s).pad]);
+    }
+    if (W.on)
+    {
+        pads[0].connected = true;
+        pads[0].buttons |= driving ? W.now.buttons & ~WHEEL_DRIVE_BUTTONS : W.now.buttons;
+    }
+    return W.on == was ? 0 : W.on ? 1 : -1;
+}
+
+bool controls_wheel_menu(void)
+{
+    return W.on && (W.now.buttons & BIT(BTN_L3)) && (W.now.buttons & BIT(BTN_R3));
 }
 
 bool controls_saturn_pad2_automatic(const Settings *s)
@@ -393,6 +448,8 @@ void controls_start(const Game *g, const Settings *s)
     memset(&C, 0, sizeof(C));
 #if defined(SwanStationPS5_CORE_YMIR)
     str_copy(playing_codes, sizeof(playing_codes), saturn_codes(g));
+    snprintf(playing_title, sizeof(playing_title), "%s / %s", g ? g->title : "", g ? g->disc_name : "");
+    plat_wheel_active(wheel_wanted(g, s));
 #endif
     C.gun = controls_gun_for(g, s);
     C.guns = C.gun ? (controls_gun2_for(g, s) ? 2 : 1) : 0;
@@ -407,7 +464,7 @@ void controls_start(const Game *g, const Settings *s)
                   C.guns == 2 ? "(two: players 1 and 2) " : "", C.racing ? "racing" : C.pedal ? "pedal" : "");
 }
 
-void controls_stop(void)
+static void stop_pads(void)
 {
     PlatTrigger off = {0};
     for (int i = 0; i < SwanStationPS5_MAX_PADS; ++i)
@@ -417,10 +474,19 @@ void controls_stop(void)
     memset(&C, 0, sizeof(C));
 }
 
+void controls_stop(void)
+{
+    stop_pads();
+#if defined(SwanStationPS5_CORE_YMIR)
+    plat_wheel_active(false);
+    W.on = false;
+#endif
+}
+
 void controls_reconfigure(const Game *g, const Settings *s)
 {
     int gun = controls_gun_for(g, s), special = controls_special_for(g, s);
-    controls_stop();
+    stop_pads(); /* (a steering wheel stays as it is) */
     controls_start(g, s);
     host_set_gun(gun);
     host_set_special(special);
@@ -707,4 +773,12 @@ void controls_apply(PadState pads[SwanStationPS5_MAX_PADS], const Settings *s, f
         }
         update_triggers(i, s);
     }
+#if defined(SwanStationPS5_CORE_YMIR)
+    if (W.on)
+    {
+        static const int DEGREES[] = {180, 270, 360, 540, 900};
+        const WheelLayout layout = wheel_layout_now(s);
+        wheel_apply(&pads[0], &W.now, &layout, DEGREES[(unsigned)s->wheel_range % 5]);
+    }
+#endif
 }

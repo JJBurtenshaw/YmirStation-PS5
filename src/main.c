@@ -4414,9 +4414,13 @@ static void game_screen(PadState *pads)
     static const uint64_t MENU_HOLD_US[3] = {0, 500000, 1000000};
     const uint32_t first_pad = pads[0].buttons;
     const int menu_combo = app.global.menu_combo;
-    const bool menu_held = menu_combo == 1 ? (first_pad & BIT(BTN_L3)) && (first_pad & BIT(BTN_R3)) && !(first_pad & shoulders)
+    const bool menu_held = (menu_combo == 1 ? (first_pad & BIT(BTN_L3)) && (first_pad & BIT(BTN_R3)) && !(first_pad & shoulders)
                            : menu_combo == 2 ? touch_of[0] && !chord_of[0] && (first_pad & BIT(BTN_START))
-                                             : touch_of[0] && !chord_of[0] && (first_pad & BIT(BTN_R3));
+                                             : touch_of[0] && !chord_of[0] && (first_pad & BIT(BTN_R3)))
+#if defined(SwanStationPS5_CORE_YMIR)
+                           || controls_wheel_menu()
+#endif
+        ;
     if (!menu_held)
         menu_since = 0;
     else if (!menu_since)
@@ -5791,6 +5795,13 @@ resume:;
         part_end(0, &part_t);
         const uint64_t p1_cpu = thread_cpu_us();
         plat_poll(pads, &quit);
+#if defined(SwanStationPS5_CORE_YMIR)
+        {
+            const int wheel = controls_wheel_poll(pads, app.screen == SCREEN_GAME, &app.settings);
+            if (wheel)
+                app_toast(wheel > 0 ? "Steering wheel connected" : "Steering wheel disconnected");
+        }
+#endif
 #if defined(STATION_VR)
         vr_options_hold(pads);
 #endif
