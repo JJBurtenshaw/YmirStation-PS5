@@ -983,6 +983,7 @@ static const Row CREDITS_PAGE[] = {
 #endif
 #if defined(SwanStationPS5_CORE_YMIR)
     CREDIT(NULL, "PS5 port of Ymir", "YmirPS5, by Wamphyre", "Ymir runs on the PS5 the way YmirPS5 runs it."),
+    CREDIT(NULL, "Steering wheel", "WheelSupport, by Shadow1363; VIVR, by thenayr", "How the PS5 reports a steering wheel. GNU GPL v3."),
 #endif
 #if !defined(STATION_SUPERMODEL)
     CREDIT(NULL, "Interface", "SwanStationPS5, by AngelXex", "The interface every Station app shares: github.com/darkxex/SwanStationPS5. GNU GPL v3 or later."),

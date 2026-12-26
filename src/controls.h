@@ -44,6 +44,14 @@ int controls_saturn_pad(int player, const Settings *s);
 int controls_saturn_pad_for(int player, const Game *g, const Settings *s);
 /* player 2's on Automatic: plugged in only while a second controller is connected to the PS5 (host.c follows it) */
 bool controls_saturn_pad2_automatic(const Settings *s);
+/* YmirStation: a G29 steering wheel as player 1's controller (src/wheel.h). controls_wheel_poll: each time the
+ * controllers have been read, its buttons onto player 1's: all of them in the menus (`driving` false), and without the
+ * paddles, L2 and R2 in a game, where controls_apply gives them, the pedals and the steering their parts. With Player 1
+ * controller on Automatic the Saturn's controller changes with the wheel. 1 when the wheel has just been connected, -1
+ * when it has just gone, else 0. */
+int controls_wheel_poll(PadState pads[SwanStationPS5_MAX_PADS], bool driving, const Settings *s);
+/* L3 + R3 held on the wheel itself: the game menu, since it has no touchpad */
+bool controls_wheel_menu(void);
 /* Other controllers: 0 pads, 1 NeGcon (racing games that take one), 2 the
  * touchpad as a mouse (mouse games); from DuckStation's database. */
 int controls_special_for(const Game *g, const Settings *s);

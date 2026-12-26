@@ -56,11 +56,27 @@ static const Row SATURN_TRIGGERS[] = {
      K_TOGGLE, APPLY_NOW, SP_NONE, false, INT_FIELD(trigger_effects), SATURN_TRIGGER_FEELS, 2, 0, NULL},
 };
 
+/* A G29 steering wheel (src/wheel.h) */
+static const char *const SATURN_WHEEL[] = {"Automatic", "Off", "Every game"};
+static const char *const SATURN_WHEEL_RANGES[] = {"180°", "270°", "360°", "540°", "900°"};
+static const char *const SATURN_WHEEL_PEDALS[] = {"Automatic", "A", "B", "C", "X", "Y", "Z", "L", "R"};
+static const char *const SATURN_WHEEL_PADDLES[] = {"Automatic", "Up / Down", "Down / Up", "L / R", "B / Y", "Y / B"};
+
 static const Row SATURN_STICK_ROW[] = {
     {NULL, "Player 1 controller", "The Saturn controller in port 1. Automatic: what the game's disc says it works with: the Virtua Gun for light-gun games, the 3D Control Pad for games that take it, the Control Pad for the others. Control Pad: every game. 3D Control Pad: the left stick and the analog {L2} / {R2} (NiGHTS, Panzer Dragoon Saga, racing games). Virtua Gun: point the controller at the screen to aim (motion sensor), {R2} fires, {L2} reloads, {L3} re-centres, {Options} is Start (Virtua Cop, House of the Dead). Arcade Racer: the left stick steers (Sega Rally, Daytona USA). Set it for one game with {L2} / {R2} at the top.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(saturn_pad1), SATURN_PADS1, 5, 0, NULL},
     {NULL, "Player 2 controller", "The Saturn controller in port 2: the Control Pad, the 3D Control Pad (the left stick and the analog {L2} / {R2}), the Arcade Racer (the left stick steers) or a second Virtua Gun, aimed with player 2's controller as player 1's is (two-player gun games: Virtua Cop, House of the Dead). Automatic: plugged in only while a second controller is connected to the PS5 (a game such as Virtual On waits for player 2's Start when one is), the Virtua Gun for light-gun games, the 3D Control Pad for games whose disc says they take it, the Control Pad for the others. None: nothing in port 2.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(saturn_pad2), SATURN_PADS2, 6, 0, NULL},
+    {NULL, "Steering wheel", "A Logitech G29 (its switch on PS4) for player 1, beside the controller. Automatic: in games made for the Saturn's Arcade Racer wheel (Daytona USA, Sega Rally). Every game: in the others too; where a game takes neither the Arcade Racer nor the 3D Control Pad, the wheel presses left and right. With Player 1 controller on Automatic, the Saturn's controller is the one that suits the wheel. {L3} + {R3} on the wheel opens the game menu.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(wheel), SATURN_WHEEL, 3, 0, NULL},
+    {NULL, "Wheel rotation", "How far the steering wheel turns from full left to full right. Less turns the car more quickly.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(wheel_range), SATURN_WHEEL_RANGES, 5, 0, NULL},
+    {NULL, "Wheel gas pedal", "The Saturn button the gas pedal presses. Automatic: C, or the analog R on the 3D Control Pad. Choose another if the game's gas is elsewhere, for one game with {L2} / {R2} at the top.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(wheel_gas), SATURN_WHEEL_PEDALS, 9, 0, NULL},
+    {NULL, "Wheel brake pedal", "The Saturn button the brake pedal presses. Automatic: Z on the Arcade Racer, the analog L on the 3D Control Pad, B on the Control Pad. Choose another if the game's brake is elsewhere, for one game with {L2} / {R2} at the top.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(wheel_brake), SATURN_WHEEL_PEDALS, 9, 0, NULL},
+    {NULL, "Wheel paddles", "What the left and right paddles press: gear down and gear up. Automatic: as on the Arcade Racer, or the game's own gear buttons on the 3D Control Pad. The Arcade Racer has no L and R.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(wheel_paddles), SATURN_WHEEL_PADDLES, 6, 0, NULL},
     STATION_CROSSHAIR_ROWS, /* the Virtua Gun's */
     {NULL, "Left stick as D-pad", "With the Control Pad (and the Virtua Gun's Start screens), the left stick moves the D-pad too. The 3D Control Pad and the Arcade Racer read the stick themselves.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, INT_FIELD(stick_dpad), STATION_STICK, 2, 0, STATION_STICK_ORDER},

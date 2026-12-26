@@ -46,6 +46,7 @@ void config_defaults(Settings *s)
     s->pce_turbo_rate = 11; /* 15 presses a second (Turbo rate's 4 + 11) */
 #endif
     s->saturn_crosshair = true; /* YmirStation: the Virtua Gun's crosshair */
+    s->wheel_range = 1; /* 270 degrees, about an arcade cabinet's */
     s->crosshair = 3;           /* Station: a ring and a cross, white, medium */
     s->crosshair_size = 1;
     s->analog = true; /* DualShock: it starts in digital mode, so digital-only games still work */
@@ -411,6 +412,16 @@ static bool config_apply(Settings *s, const char *path)
             s->saturn_pad1 = atoi(value) % 5;
         else if (strcmp(key, "saturn_controller2") == 0)
             s->saturn_pad2 = atoi(value) % 6;
+        else if (strcmp(key, "wheel") == 0)
+            s->wheel = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "wheel_range") == 0)
+            s->wheel_range = clamp_int(atoi(value), 0, 4);
+        else if (strcmp(key, "wheel_gas") == 0)
+            s->wheel_gas = clamp_int(atoi(value), 0, 8);
+        else if (strcmp(key, "wheel_brake") == 0)
+            s->wheel_brake = clamp_int(atoi(value), 0, 8);
+        else if (strcmp(key, "wheel_paddles") == 0)
+            s->wheel_paddles = clamp_int(atoi(value), 0, 5);
         /* before Automatic (0.2.0): 0 Control Pad (the default, now Automatic), 1.. the others, one place on */
         else if (strcmp(key, "saturn_pad1") == 0)
             s->saturn_pad1 = atoi(value) % 4 ? atoi(value) % 4 + 1 : 0;
@@ -767,6 +778,8 @@ bool config_save(const Settings *s, const char *path)
             s->saturn_meshes, s->saturn_audio_interp);
     fprintf(f, "saturn_controller1=%d\nsaturn_controller2=%d\nsaturn_bup_shared=%d\nsaturn_crosshair=%d\n", s->saturn_pad1,
             s->saturn_pad2, s->saturn_bup_shared, s->saturn_crosshair);
+    fprintf(f, "wheel=%d\nwheel_range=%d\nwheel_gas=%d\nwheel_brake=%d\nwheel_paddles=%d\n", s->wheel, s->wheel_range,
+            s->wheel_gas, s->wheel_brake, s->wheel_paddles);
 #if defined(STATION_PCE)
     fprintf(f, "pce_console=%d\npce_cdrom=%d\npce_syscard=%d\npce_sprite_limit=%d\npce_six_button=%d\npce_turbo=%d\npce_turbo_rate=%d\n",
             s->pce_console, s->pce_cdrom, s->pce_syscard, s->pce_sprite_limit, s->pce_six_button, s->pce_turbo,

@@ -463,6 +463,13 @@ test-saturn-db:
 	@$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Isrc tests/test_saturn_db.c src/saturn_db.c -o build/tests/test_saturn_db
 	@cd build/tests && ./test_saturn_db
 
+.PHONY: test-wheel
+# YmirStation: src/wheel.c (the G29's reports, and what the wheel presses on each Saturn controller) on the PC.
+test-wheel:
+	@mkdir -p build/tests
+	@$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Isrc tests/test_wheel.c src/wheel.c -lm -o build/tests/test_wheel
+	@build/tests/test_wheel
+
 .PHONY: test-radv-sync
 test-radv-sync:
 	@mkdir -p build/tests

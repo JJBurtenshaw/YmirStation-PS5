@@ -6,6 +6,7 @@
 #define SwanStationPS5_PLATFORM_H
 
 #include "../SwanStationPS5.h"
+#include "../wheel.h"
 
 bool plat_init(void);
 const char *plat_init_error(void); /* "SDL window failed: <reason>" after plat_init fails */
@@ -40,6 +41,10 @@ const char *plat_pad_name(int port); /* the PS5 user holding it, or the controll
 /* DualSense extras; nothing happens where they aren't supported */
 void plat_pad_motion(bool on); /* PadState.quat while on */
 void plat_pad_touch(bool on);  /* PadState.touching / touch_x / touch_y while on */
+/* YmirStation: a steering wheel (Logitech G29, its switch on PS4; ps5_wheel.c). Looked for and read, on a thread of its
+ * own, only while it is wanted: during a game that is played with one. plat_wheel_get: false while there is none. */
+void plat_wheel_active(bool on);
+bool plat_wheel_get(WheelState *out);
 typedef struct
 {
     uint8_t mode;     /* TRIGGER_* (Sony's trigger effect modes) */
