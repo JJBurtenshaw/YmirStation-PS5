@@ -28,6 +28,23 @@ bool app_game_screenshot(int where, char *msg, size_t size); /* main.c: the game
 #define embedded_screenshot app_game_screenshot
 #endif
 
+#if defined(STATION_EMBEDDED)
+#define GAME_BUTTONS_PAGE 1
+#define GAME_PAD_BUTTONS EMBED_PAD_BUTTONS
+#define GAME_PAD_BUTTON_COUNT EMBED_PAD_BUTTON_COUNT
+#elif defined(STATION_GAME_BUTTONS)
+/* YmirStation: the same page as Supermodel's shelf, with the Saturn controller's buttons (src/main.c, app_buttons_count) */
+#define embedded_buttons_count app_buttons_count
+#define embedded_button_name app_button_name
+#define embedded_button_get app_button_get
+#define embedded_button_set app_button_set
+#define embedded_buttons_reset app_buttons_reset
+#define embedded_button_choices(i) 0
+#define GAME_BUTTONS_PAGE 1
+#define GAME_PAD_BUTTONS APP_PAD_BUTTONS
+#define GAME_PAD_BUTTON_COUNT app_button_pads()
+#endif
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -167,7 +184,10 @@ static bool item_shown_now(int i)
     if (i == MI_SAVE || i == MI_LOAD)
         return embedded_host_active() ? embedded_host_can_save() : true;
 #else
-#if defined(STATION_MENU_REMAP)
+#if defined(STATION_GAME_BUTTONS)
+    if (i == MI_BUTTONS) /* the game's buttons (buttons_page) */
+        return app.game != NULL && app_buttons_count() > 0;
+#elif defined(STATION_MENU_REMAP)
     if (i == MI_BUTTONS) /* Settings' button mapping, from the game */
         return app.game != NULL;
 #endif
@@ -300,13 +320,13 @@ static void draw_slots(float x, float y, float w, bool active)
     plat_set_clip(0, 0, 0, 0);
 }
 
-#if defined(STATION_EMBEDDED)
+#if defined(GAME_BUTTONS_PAGE)
 /* The game's buttons: each one's pad button, changed with {Left} and {Right} at once (kept for the game by the host),
  * and Reset to defaults at the end. {Circle} goes back to the menu. */
 static void buttons_page(uint32_t pressed)
 {
-    static const char *const PAD[] = EMBED_PAD_BUTTONS;
-    const int count = embedded_buttons_count(), rows = count + 1;
+    static const char *const PAD[] = GAME_PAD_BUTTONS;
+    const int count = embedded_buttons_count(), rows = count + 1, pads = GAME_PAD_BUTTON_COUNT;
     if (M.button_cursor >= rows)
         M.button_cursor = rows - 1;
     const int before = M.button_cursor;
@@ -323,7 +343,7 @@ static void buttons_page(uint32_t pressed)
         if (embedded_button_choices(M.button_cursor) == 2)
             c = c > 0 ? 0 : 1; /* Off and On */
         else
-            c = c < 0 ? 0 : (c + (left ? EMBED_PAD_BUTTON_COUNT - 1 : 1)) % EMBED_PAD_BUTTON_COUNT;
+            c = c < 0 ? 0 : (c + (left ? pads - 1 : 1)) % pads;
         embedded_button_set(M.button_cursor, c);
         sfx_play(SFX_CLICK);
     }
@@ -382,7 +402,7 @@ static void buttons_page(uint32_t pressed)
             draw_switch(x + w - 16 - 34 * 2.1f, y + 15, 34, c > 0 ? 1.0f : 0.0f);
             continue;
         }
-        const char *pill = c >= 0 && c < EMBED_PAD_BUTTON_COUNT ? tr(PAD[c]) : tr("Other");
+        const char *pill = c >= 0 && c < (int)(sizeof(PAD) / sizeof(PAD[0])) ? tr(PAD[c]) : tr("Other");
         draw_choice(x + w - 16, y + 12, 42, 22, TH_PILL, TH_TEXT_SOFT, pill);
     }
     static const int glyphs[] = {GLYPH_CROSS, GLYPH_CIRCLE};
@@ -523,7 +543,7 @@ void menu_screen(uint32_t pressed)
         shot_page(pressed);
         return;
     }
-#if defined(STATION_EMBEDDED)
+#if defined(GAME_BUTTONS_PAGE)
     if (M.buttons)
     {
         buttons_page(pressed);
@@ -715,7 +735,15 @@ void menu_screen(uint32_t pressed)
             M.shot_cursor = 0;
             M.shot_y = 0;
             return;
-#if defined(STATION_MENU_REMAP) && !defined(STATION_EMBEDDED)
+#if defined(STATION_GAME_BUTTONS) && !defined(STATION_EMBEDDED)
+        case MI_BUTTONS: /* the game's buttons (buttons_page) */
+            sfx_play(SFX_SELECT);
+            M.buttons = true;
+            M.button_cursor = 0;
+            M.button_y = 0;
+            M.button_scroll = 0;
+            return;
+#elif defined(STATION_MENU_REMAP) && !defined(STATION_EMBEDDED)
         case MI_BUTTONS:
             sfx_play(SFX_SELECT);
             app_open_remap(SCREEN_MENU);

@@ -18,6 +18,7 @@
 #define STATION_USB_FOLDER "saturn"                 /* games on a USB drive or extended storage: /mnt/usb0/saturn... */
 #define STATION_THEME_MAIN "Saturn"                /* the names of the first two themes (src/ui/theme.c) */
 #define STATION_THEME_LIGHT "Saturn Grey"
+#define STATION_GAME_BUTTONS 1 /* Buttons in the game menu: the Saturn controller's buttons, moved for the game */
 #define SwanStationPS5_CORE_YMIR 1 /* the emulator is Ymir (src/core/host.c), not SwanStation: the Saturn's parts */
 
 #endif
