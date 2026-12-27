@@ -16,6 +16,7 @@
 #endif
 #include "gamedb.h"
 #include "platform/platform.h"
+#include "platform/ps5_wheel.h"
 #include "ui/draw.h"
 #include "wheel.h"
 
@@ -211,7 +212,8 @@ static char playing_title[200];
 /* the G29 steering wheel (src/wheel.h) */
 static struct
 {
-    bool on;           /* connected, in a game played with it */
+    bool wanted;       /* the game is played with one */
+    bool on;           /* connected, in such a game */
     WheelState now;
 } W;
 
@@ -282,6 +284,11 @@ int controls_wheel_poll(PadState pads[SwanStationPS5_MAX_PADS], bool driving, co
         pads[0].buttons |= driving ? W.now.buttons & ~WHEEL_DRIVE_BUTTONS : W.now.buttons;
     }
     return W.on == was ? 0 : W.on ? 1 : -1;
+}
+
+bool controls_wheel_wanted(void)
+{
+    return W.wanted;
 }
 
 bool controls_wheel_menu(void)
@@ -449,7 +456,10 @@ void controls_start(const Game *g, const Settings *s)
 #if defined(SwanStationPS5_CORE_YMIR)
     str_copy(playing_codes, sizeof(playing_codes), saturn_codes(g));
     snprintf(playing_title, sizeof(playing_title), "%s / %s", g ? g->title : "", g ? g->disc_name : "");
-    plat_wheel_active(wheel_wanted(g, s));
+    W.wanted = wheel_wanted(g, s);
+    if (W.wanted)
+        ps5_wheel_release(); /* the menus' reader leaves it to the game's */
+    plat_wheel_active(W.wanted);
 #endif
     C.gun = controls_gun_for(g, s);
     C.guns = C.gun ? (controls_gun2_for(g, s) ? 2 : 1) : 0;
@@ -479,7 +489,7 @@ void controls_stop(void)
     stop_pads();
 #if defined(SwanStationPS5_CORE_YMIR)
     plat_wheel_active(false);
-    W.on = false;
+    memset(&W, 0, sizeof(W));
 #endif
 }
 

@@ -50,6 +50,8 @@ bool controls_saturn_pad2_automatic(const Settings *s);
  * controller on Automatic the Saturn's controller changes with the wheel. 1 when the wheel has just been connected, -1
  * when it has just gone, else 0. */
 int controls_wheel_poll(PadState pads[SwanStationPS5_MAX_PADS], bool driving, const Settings *s);
+/* The game playing is one the wheel is for: controls_wheel_poll reads it, in the game's menus too, and nothing else should */
+bool controls_wheel_wanted(void);
 /* L3 + R3 held on the wheel itself: the game menu, since it has no touchpad */
 bool controls_wheel_menu(void);
 /* Other controllers: 0 pads, 1 NeGcon (racing games that take one), 2 the

@@ -30,6 +30,7 @@
 #include "i18n.h"
 #include "platform/platform.h"
 #include "platform/ps5_crash.h"
+#include "platform/ps5_wheel.h"
 #include "platform/vk/vk_probe.h"
 #include "nfs/nfs.h"
 #include "play.h"
@@ -5768,10 +5769,16 @@ resume:;
         /* a game for the host: the last frame (the shelf's black one, coverflow.c's start_black) stays on screen
          * while the host loads it; the shelf isn't drawn again until the game is over */
         if (embedded_picked)
+        {
+            ps5_wheel_release(); /* the host's own reader takes the wheel in its game */
             break;
+        }
         /* the in-game menu closed: back to the host's game */
         if (embedded_menu && (app.screen == SCREEN_GAME || app.screen == SCREEN_LIBRARY))
+        {
+            ps5_wheel_release();
             break;
+        }
 #endif
         uint64_t now = plat_ticks_us();
         app.dt = (float)(now - last) / 1e6f;
@@ -5795,6 +5802,22 @@ resume:;
         part_end(0, &part_t);
         const uint64_t p1_cpu = thread_cpu_us();
         plat_poll(pads, &quit);
+        /* a G29 racing wheel's D-pad and buttons work the shelf, the settings and the menus as player 1's pad's
+         * (platform/ps5_wheel.c); in a game the wheel is the emulator's, if it has wheel games */
+#if defined(SwanStationPS5_CORE_YMIR)
+        const bool wheel_menus = !controls_wheel_wanted() && app.settings.wheel != 1; /* (a wheel game's menus: below) */
+#else
+        const bool wheel_menus = true;
+#endif
+        if (app.screen != SCREEN_GAME && wheel_menus)
+        {
+            const uint32_t wheel = ps5_wheel_menu_buttons();
+            if (wheel)
+            {
+                pads[0].buttons |= wheel;
+                pads[0].connected = true;
+            }
+        }
 #if defined(SwanStationPS5_CORE_YMIR)
         {
             const int wheel = controls_wheel_poll(pads, app.screen == SCREEN_GAME, &app.settings);

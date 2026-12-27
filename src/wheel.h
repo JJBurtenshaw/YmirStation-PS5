@@ -1,6 +1,6 @@
 /*
  * YmirStation - a Logitech G29 steering wheel as a Saturn controller: what its reports mean, and which of the Saturn
- * controller's parts the steering, the pedals and the paddles become. src/platform/ps5_wheel.c reads it, src/controls.c
+ * controller's parts the steering, the pedals and the paddles become. src/platform/ps5_wheel_game.c reads it, src/controls.c
  * decides when it is used.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
