@@ -1094,6 +1094,8 @@ static void apply_ymir_options(const Settings *s)
     set_option("ymir_cd_speed", speeds[(unsigned)s->saturn_cd_speed % 4]);
     set_option("ymir_cartridge", carts[(unsigned)s->saturn_cart % 4]);
     set_option("ymir_sh2_cache", s->saturn_sh2_cache ? "on" : "off");
+    static const char *const scales[] = {"1x", "2x", "3x", "4x"};
+    set_option("ymir_internal_resolution", scales[(unsigned)s->saturn_scale % 4]);
     set_option("ymir_deinterlace", s->saturn_deinterlace == 2 ? "on" : s->saturn_deinterlace == 1 ? "off" : "auto");
     set_option("ymir_transparent_meshes", s->saturn_meshes ? "on" : "off");
     set_option("ymir_audio_interpolation", s->saturn_audio_interp ? "nearest" : "linear");

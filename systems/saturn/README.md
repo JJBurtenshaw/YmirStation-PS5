@@ -31,6 +31,9 @@ YmirStation is built to play Saturn games as the console does:
   streaming for.
 - **Fixes to Ymir's emulation**, found while testing games: `tools/ymir-mainline-fixes.patch` (the CD drive finding
   the last sector of each track, where seeks and CD audio failed).
+- **Higher internal resolutions** (Settings > Display > Internal resolution: 2x, 3x or 4x): Ymir draws at the Saturn's own;
+  YmirStation can draw polygons, textures and the floors and skies in perspective sharper. Off at first, as it uses
+  more of the CPU.
 
 ## Highlights
 
@@ -236,7 +239,8 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 
 - **Settings > System > Emulation**: region (Auto follows the disc; Europe runs at 50 Hz), CD read speed (2x is the
   real one), cartridge, backup memory (per game or shared), SH-2 cache emulation (for the few games that need it).
-- **Settings > Graphics**: the Saturn's video options, deinterlacing and transparent meshes.
+- **Settings > Display**: the Saturn's video options: internal resolution (Native to 4x: lower it if a game slows down;
+  games in the high-resolution modes stay as they are), deinterlacing and transparent meshes.
 - **Settings > Controls**: each player's controller (Automatic by default), the Virtua Gun's crosshair (its style,
   colour and size), adaptive triggers (on: the Virtua Gun's trigger clicks; off: the triggers move freely).
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
@@ -269,7 +273,8 @@ tools/station/build.sh saturn                            # -> dist/PPSA98642/ an
 `tools/station/build.sh` clones Ymir beside the repository (`~/Ymir`) at the commit this release was tested on, and
 fetches everything else the build needs. `tools/build-ymir.sh` builds Ymir's core from a copy of the checkout with
 `tools/ymir-mainline-ps5.patch` (what the PS5 needs: no iconv, its own thread names), `tools/ymir-mainline-fixes.patch`
-(fixes to the emulation) and the commits in `tools/ymir-mainline-reverts.txt` undone. The libretro adapter is
+(fixes to the emulation), the commits in `tools/ymir-mainline-reverts.txt` undone, and the higher internal resolutions
+of `cores/ymir/upscale` (hooked in by `tools/ymir-mainline-upscale.patch`). The libretro adapter is
 `cores/ymir/ymir_libretro.cpp`; `cores/ymir/test` is a PC test of it.
 
 ## Credits

@@ -240,6 +240,7 @@ typedef struct
     bool saturn_sh2_cache; /* emulate the SH-2s' caches (slower; a few games need it) */
     int saturn_deinterlace; /* high-resolution interlaced pictures shown whole in every frame: 0 automatically (while a game
                              * shows one), 1 off, 2 always */
+    int saturn_scale;     /* internal resolution: 0 the Saturn's, 1 2x, 2 3x, 3 4x (cores/ymir/upscale) */
     bool saturn_meshes;   /* VDP1's mesh (checkerboard) shading drawn as real transparency */
     int saturn_audio_interp; /* 0 linear (the real SCSP's), 1 nearest (harsher) */
     int saturn_pad1;      /* player 1's Saturn controller: 0 Automatic (what the disc says it works with), 1 Control Pad,

@@ -349,6 +349,7 @@ const struct retro_variable kOptions[] = {
     {"ymir_cd_speed", "CD read speed; 2|4|8|16"},
     {"ymir_cartridge", "Cartridge; auto|none|dram8|dram32"},
     {"ymir_sh2_cache", "SH-2 cache emulation; off|on"},
+    {"ymir_internal_resolution", "Internal resolution; 1x|2x|3x|4x"},
     {"ymir_deinterlace", "Deinterlace; auto|off|on"},
     {"ymir_transparent_meshes", "Transparent meshes; off|on"},
     {"ymir_audio_interpolation", "Sound interpolation; linear|nearest"},
@@ -378,6 +379,15 @@ bool crosshair = true; // the Virtua Gun's crosshair drawn where it aims
 // Deinterlace's Auto: on while the game shows a high-resolution interlaced (double-density) picture, off otherwise
 bool interlaced = false;
 
+// The internal resolution (cores/ymir/upscale, which tools/build-ymir.sh adds to Ymir): 0 is Ymir's own rendering.
+// A Ymir without it stays at the Saturn's.
+template <typename E>
+void SetResolutionScale(E &enhancements, int scale) {
+    if constexpr (requires { enhancements.resolutionScale; }) {
+        enhancements.resolutionScale = scale > 1 ? uint8(std::min(scale, 4)) : uint8(0);
+    }
+}
+
 void ApplyLiveOptions() {
     using namespace ymir::core::config;
     crosshair = Option("ymir_crosshair") != "off";
@@ -389,6 +399,7 @@ void ApplyLiveOptions() {
     saturn->VDP.ModifyEnhancements([](ymir::vdp::config::Enhancements &enhancements) {
         enhancements.deinterlace = Option("ymir_deinterlace") == "on" || (Option("ymir_deinterlace") == "auto" && interlaced);
         enhancements.transparentMeshes = Option("ymir_transparent_meshes") == "on";
+        SetResolutionScale(enhancements, std::atoi(Option("ymir_internal_resolution").c_str()));
     });
 }
 
@@ -415,8 +426,9 @@ void ApplyStartOptions() {
     saturn->configuration.system.preferredRegionOrder = order;
     saturn->EnableSH2CacheEmulation(Option("ymir_sh2_cache") == "on");
     ApplyLiveOptions();
-    Log(RETRO_LOG_INFO, "options: region %s, CD %sx, SH-2 cache %s, deinterlace %s, transparent meshes %s, sound %s",
+    Log(RETRO_LOG_INFO, "options: region %s, CD %sx, SH-2 cache %s, internal resolution %s, deinterlace %s, transparent meshes %s, sound %s",
         region.c_str(), Option("ymir_cd_speed").c_str(), Option("ymir_sh2_cache").c_str(),
+        Option("ymir_internal_resolution").c_str(),
         Option("ymir_deinterlace").c_str(), Option("ymir_transparent_meshes").c_str(),
         Option("ymir_audio_interpolation").c_str());
 }
@@ -983,8 +995,8 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info *info) {
     std::memset(info, 0, sizeof(*info));
     info->geometry.base_width = 320;
     info->geometry.base_height = 224;
-    info->geometry.max_width = 704;
-    info->geometry.max_height = 512;
+    info->geometry.max_width = 352 * 4; // the internal resolution's 4x; Ymir's own largest is 704x512
+    info->geometry.max_height = 256 * 4;
     info->geometry.aspect_ratio = 4.0f / 3.0f;
     info->timing.fps = saturn ? FrameRate() : ymir::sys::kNTSCFrameRate;
     info->timing.sample_rate = kSampleRate;
@@ -1194,6 +1206,12 @@ RETRO_API void retro_run(void) {
             const std::lock_guard lock{frame_mutex};
             w = frame_width;
             h = frame_height;
+        }
+        // The gun aims in the Saturn's pixels: a picture drawn at a higher internal resolution has several to each
+        const unsigned scale = w / std::max<unsigned>(saturn->VDP.GetProbe().GetResolution().width, 1);
+        if (scale > 1) {
+            w /= scale;
+            h /= scale;
         }
         ReadPort(0, w, h);
         ReadPort(1, w, h);
