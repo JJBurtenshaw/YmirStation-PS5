@@ -66,6 +66,7 @@ YmirStation is built to play Saturn games as the console does:
   screen). The gun can still be chosen in Settings > Controls for Die Hard with a Vengeance.
 - **A second Virtua Gun** for player 2 in light-gun games, aimed with the second controller.
 - **L3 re-centres the Virtua Gun's aim** (it was R3).
+- **Buttons** in the game menu: move the Saturn controller's buttons to other DualSense buttons, for each game.
 - **A new opening splash**, with YmirStation's wordmark.
 - **About** keeps no credits in its list: who made the app, the emulator and the interface are in its sidebar, and
   everyone else in *Credits and licences*.
@@ -235,6 +236,12 @@ aimed with player 2's controller the same way, its crosshair in the next colour 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
 reset it. The game menu (save states, discs, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad.
+
+**Buttons** in the game menu lists the buttons of player 1's Saturn controller (or the Virtua Gun's trigger, or the
+Arcade Racer's gears) and the DualSense button each is on. Left and Right move one to another button, and the control
+that was there takes its old place. It is kept for that game, applies to every player, and is used there instead of
+Settings > Controls > Button mapping; **Reset to defaults** goes back to that. On the 3D Control Pad, L and R stay analog
+on L2 and R2 only.
 
 ## Settings worth knowing
 

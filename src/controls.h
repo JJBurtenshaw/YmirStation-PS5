@@ -30,6 +30,17 @@ bool controls_gun2_for(const Game *g, const Settings *s);
 int controls_md_multitap_for(const Game *g, const Settings *s);
 #endif
 
+#if defined(STATION_GAME_BUTTONS)
+/* The buttons of the controller player 1 holds in the game playing, for the game menu's Buttons page: each one's pad
+ * button before any mapping (BTN_*, as the core reads them) and its name. How many. */
+typedef struct
+{
+    int button;
+    char name[32];
+} ControlName;
+int controls_names(const Settings *s, ControlName *out, int max);
+#endif
+
 /* YmirStation: the Saturn controller connected in port `player` (0 or 1): the one chosen in Settings > Controls, or
  * for Automatic the one the game's disc says it works with; for the game playing (as of controls_start), or for `g` */
 enum

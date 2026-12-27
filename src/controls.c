@@ -15,6 +15,7 @@
 #include "core/chihiro_games.h"
 #endif
 #include "gamedb.h"
+#include "i18n.h"
 #include "platform/platform.h"
 #include "ui/draw.h"
 
@@ -237,6 +238,46 @@ int controls_saturn_pad(int player, const Settings *s)
 bool controls_saturn_pad2_automatic(const Settings *s)
 {
     return s->saturn_pad2 == 0;
+}
+
+int controls_names(const Settings *s, ControlName *out, int max)
+{
+    /* the pad buttons cores/ymir/ymir_libretro.cpp reads each one from (ReadButtons, ReadPort) */
+    static const struct
+    {
+        int button;
+        const char *letter; /* "Button A", or `name` whole ("Start" as it is on the controller) */
+        const char *name;
+        unsigned pads; /* the controllers that have it */
+    } BUTTONS[] = {
+#define PADS (1u << SATURN_CONTROL_PAD | 1u << SATURN_3D_PAD)
+#define RACER (1u << SATURN_ARCADE_RACER)
+#define GUN (1u << SATURN_VIRTUA_GUN)
+        {BTN_R2, NULL, "Trigger", GUN},          {BTN_L2, NULL, "Reload", GUN},
+        {BTN_CROSS, "A", NULL, PADS | RACER},    {BTN_CIRCLE, "B", NULL, PADS | RACER},
+        {BTN_R1, "C", NULL, PADS | RACER},       {BTN_SQUARE, "X", NULL, PADS | RACER},
+        {BTN_TRIANGLE, "Y", NULL, PADS | RACER}, {BTN_L1, "Z", NULL, PADS | RACER},
+        {BTN_L2, "L", NULL, PADS},               {BTN_R2, "R", NULL, PADS},
+        {BTN_DOWN, NULL, "Gear up", RACER},      {BTN_UP, NULL, "Gear down", RACER}, /* (the wheel's are that way round) */
+        {BTN_START, NULL, NULL, PADS | RACER | GUN},
+#undef PADS
+#undef RACER
+#undef GUN
+    };
+    const int pad = controls_saturn_pad(0, s);
+    int n = 0;
+    for (size_t i = 0; i < sizeof(BUTTONS) / sizeof(BUTTONS[0]) && n < max; ++i)
+    {
+        if (!(BUTTONS[i].pads & 1u << pad))
+            continue;
+        out[n].button = BUTTONS[i].button;
+        if (BUTTONS[i].letter)
+            snprintf(out[n].name, sizeof(out[n].name), tr("Button %s"), BUTTONS[i].letter);
+        else
+            str_copy(out[n].name, sizeof(out[n].name), BUTTONS[i].name ? tr(BUTTONS[i].name) : "Start");
+        ++n;
+    }
+    return n;
 }
 #endif
 
