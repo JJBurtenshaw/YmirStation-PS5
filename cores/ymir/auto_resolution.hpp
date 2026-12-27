@@ -15,7 +15,7 @@ namespace auto_resolution {
 
 // Shares of a frame's time (16.7 ms at 60 Hz). The core's part isn't all of it: the picture still goes to the screen
 // after. On the PS5, a game at 12.3 to 13.3 ms a frame was on time, and one at 14 ms late in every frame.
-inline constexpr double kAverageLimit = 0.80; // stepping down: the average over kWindow is above this,
+inline constexpr double kAverageLimit = 0.82; // stepping down: the average over kWindow is above this,
 inline constexpr double kFrameLimit = 0.85;   // or kSlowFrames of the last window's frames are above this
 inline constexpr double kRoom = 0.77;         // stepping up: what the heavier frames should take higher up is below this
 inline constexpr double kNoGain = 0.04;       // a lower one that saves less than this doesn't help

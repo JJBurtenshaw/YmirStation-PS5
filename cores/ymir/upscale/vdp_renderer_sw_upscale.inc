@@ -85,10 +85,18 @@ SoftwareVDPRenderer::Upscaler::Upscaler(SoftwareVDPRenderer &renderer, uint32 sc
     : scale(std::clamp<uint32>(scale, 1, kMaxScale))
     , r(renderer)
     , m_vdp1Workers(this->scale > 1 ? 3 : 0, "VDP1 upscale")
-    , m_vdp2Workers(this->scale > 1 ? 5 : 0, "VDP2 upscale") {
+    , m_vdp2Workers(this->scale > 1 ? 6 : 0, "VDP2 upscale") {
     for (uint32 i = 0; i < kLinesAtOnce; ++i) {
         m_lines[0].push_back(std::make_unique<Line>());
         m_lines[1].push_back(std::make_unique<Line>());
+    }
+    for (uint32 field = 0; field < 2; ++field) {
+        for (uint32 bg = 0; bg < 4; ++bg) { // on from where Ymir is
+            auto &chain = m_nbgChains[field][bg];
+            chain = std::make_unique<NBGChain>();
+            chain->fetcher = r.m_vramFetchers[field][bg];
+            chain->output = r.m_layerOutputs[field][bg + LYR_NBG0_RBG1];
+        }
     }
     for (uint32 i = 0; i < m_vdp2Workers.Count(); ++i) {
         m_scratch.push_back(std::make_unique<Scratch>());
@@ -813,10 +821,22 @@ bool SoftwareVDPRenderer::Upscaler::VDP2Line(uint32 y) {
             GatherLine<true>(alt, &line);
         }
     }
-    for (uint32 i = 0; i < 2; ++i) {
-        const BGParams &bgParams = line.regs.bgParams[i];
-        for (uint32 bank = 0; line.rbgScaled[i] && bank < 4; ++bank) {
+    const auto reads = [&](const BGParams &bgParams) {
+        for (uint32 bank = 0; bank < 4; ++bank) {
             m_readsBanks[m_gathering] |= (bgParams.patNameAccess[bank] || bgParams.charPatAccess[bank]) << bank;
+        }
+    };
+    for (uint32 i = 0; i < 2; ++i) {
+        if (line.rbgScaled[i]) {
+            reads(line.regs.bgParams[i]);
+        }
+    }
+    for (uint32 i = 0; i < 4; ++i) {
+        if (line.nbgDrawn[i]) {
+            reads(line.regs.bgParams[i + 1]);
+            if (line.regs.bgParams[i + 1].vcellScrollEnable) {
+                m_readsBanks[m_gathering] |= 1u << ((line.regs.vcellScrollTableAddress >> 17) & 3);
+            }
         }
     }
     // Without a VDP2 thread nothing says when what the lines read changes: composed at once
@@ -846,6 +866,8 @@ void SoftwareVDPRenderer::Upscaler::GatherLine(Line &line, const Line *mainField
     line.layerEnabled = state2.layerEnabled;
     line.lineBack = state2.lineBackLayerState;
     line.rbgPages = state2.rbgPageBaseAddresses;
+    line.nbgDrawn = {};
+    line.rbgScaled = {false, false};
     if (!regs2.TVMD.DISP) {
         return;
     }
@@ -867,6 +889,7 @@ void SoftwareVDPRenderer::Upscaler::GatherLine(Line &line, const Line *mainField
         // modes have no rotated framebuffer.
         line.spriteScaled = false;
     }
+    std::optional<config::RenderTimes::Timer> timer{Times().sprites};
     bool spriteWindow = regs2.colorCalcParams.windowSet.enabled[2];
     for (const auto &bgParams : regs2.bgParams) {
         spriteWindow |= bgParams.windowSet.enabled[2];
@@ -913,17 +936,22 @@ void SoftwareVDPRenderer::Upscaler::GatherLine(Line &line, const Line *mainField
     for (uint32 i = 0; i < 2; ++i) {
         std::copy_n(r.m_bgWindows[altField][i].begin(), width, line.rbgWindow[i].begin());
     }
+    timer.reset();
 
     // The rotation backgrounds. Ymir's own where a mosaic makes them coarse anyway, or for their line colours
     if (rotation) {
         if (mainField) {
             line.rotation = mainField->rotation;
         } else {
+            timer.emplace(Times().rotation);
+            // B is RBG1's, and RBG0's in the modes that use both
             GatherRotation(line, 0);
-            GatherRotation(line, 1);
+            if (regs2.bgEnabled[5] || regs2.commonRotParams.rotParamMode != RotationParamMode::RotationParamA) {
+                GatherRotation(line, 1);
+            }
+            timer.reset();
         }
     }
-    line.rbgScaled = {false, false};
     const auto drawRotationBG = [&]<uint32 index>() {
         if (!state2.layerEnabled[index + 1] || (index == 1 && !regs2.bgEnabled[5])) {
             return;
@@ -938,20 +966,127 @@ void SoftwareVDPRenderer::Upscaler::GatherLine(Line &line, const Line *mainField
     drawRotationBG.template operator()<0>();
     drawRotationBG.template operator()<1>();
     if (!(regs2.bgEnabled[4] && regs2.bgEnabled[5])) {
-        r.VDP2DrawNormalBG<0, true>(regs2, colorMode, altField);
-        r.VDP2DrawNormalBG<1, true>(regs2, colorMode, altField);
-        r.VDP2DrawNormalBG<2, true>(regs2, colorMode, altField);
-        r.VDP2DrawNormalBG<3, true>(regs2, colorMode, altField);
+        for (uint32 i = 0; i < 4; ++i) {
+            // (RBG1 is drawn in NBG0's place)
+            line.nbgDrawn[i] = state2.layerEnabled[i + LYR_NBG0_RBG1] && !(i == 0 && regs2.bgEnabled[5]);
+            if (line.nbgDrawn[i]) {
+                line.nbgStates[i] = state2.nbgLayerStates[i];
+                std::copy_n(r.m_bgWindows[altField][i + 1].begin(), width, line.nbgWindow[i].begin());
+            }
+        }
     }
     for (uint32 i = 1; i < 6; ++i) {
-        if (line.layerEnabled[i] && !(i <= 2 && line.rbgScaled[i - 1])) {
+        if (line.layerEnabled[i] && !(i <= 2 && line.rbgScaled[i - 1]) && !(i >= 2 && line.nbgDrawn[i - 2])) {
             const Pixels &from = r.m_layerOutputs[altField][i].pixels;
             std::copy_n(from.color.begin(), width, line.layers[i].color.begin());
             std::copy_n(from.priority.begin(), width, line.layers[i].priority.begin());
             std::copy_n(from.specialColorCalc.begin(), width, line.layers[i].specialColorCalc.begin());
         }
     }
-    FindRuns(line);
+}
+
+// VDP2DrawNormalBG, of a line gathered before.
+template <uint32 bgIndex>
+void SoftwareVDPRenderer::Upscaler::DrawNBG(Line &line, NBGChain &chain) {
+    using FnDraw = void (SoftwareVDPRenderer::*)(const VDP2Regs &, const BGParams &, LayerOutput &,
+                                                 const NBGLayerState &, VRAMFetcher &, std::span<const bool>, bool);
+    // [charMode][fourCellChar][colorFormat][colorMode]
+    static constexpr auto fnScroll = [] {
+        std::array<std::array<std::array<std::array<FnDraw, 4>, 8>, 2>, 3> arr{};
+        util::constexpr_for<3 * 2 * 8 * 4>([&](auto index) {
+            const uint32 fcc = bit::extract<0>(index());
+            const uint32 cf = bit::extract<1, 3>(index());
+            const uint32 cm = bit::extract<4, 5>(index());
+            const uint32 chm = bit::extract<6, 7>(index());
+            arr[chm][fcc][cf][cm] =
+                &SoftwareVDPRenderer::VDP2DrawNormalScrollBG<static_cast<CharacterMode>(chm), fcc,
+                                                             static_cast<ColorFormat>(cf <= 4 ? cf : 4),
+                                                             (cm <= 2 ? cm : 2), bgIndex <= 1, true>;
+        });
+        return arr;
+    }();
+    static constexpr auto fnBitmap = [] {
+        std::array<std::array<FnDraw, 4>, 8> arr{};
+        util::constexpr_for<8 * 4>([&](auto index) {
+            const uint32 cf = bit::extract<0, 2>(index());
+            const uint32 cm = bit::extract<3, 4>(index());
+            arr[cf][cm] = &SoftwareVDPRenderer::VDP2DrawNormalBitmapBG<static_cast<ColorFormat>(cf <= 4 ? cf : 4),
+                                                                       (cm <= 2 ? cm : 2), bgIndex <= 1, true>;
+        });
+        return arr;
+    }();
+    const VDP2Regs &regs2 = line.regs;
+    const BGParams &bgParams = regs2.bgParams[bgIndex + 1];
+    const NBGLayerState &state = line.nbgStates[bgIndex];
+    if (!bgParams.mosaicEnable || state.mosaicCounterY == 0) { // else the line before's again
+        const uint32 cf = static_cast<uint32>(bgParams.colorFormat), cm = regs2.vramControl.colorRAMMode;
+        const auto chm = static_cast<uint32>(bgParams.twoWordChar ? CharacterMode::TwoWord
+                                             : bgParams.extChar   ? CharacterMode::OneWordExtended
+                                                                  : CharacterMode::OneWordStandard);
+        const FnDraw fn = bgParams.bitmap ? fnBitmap[cf][cm] : fnScroll[chm][bgParams.cellSizeShift ? 1 : 0][cf][cm];
+        (r.*fn)(regs2, bgParams, chain.output, state, chain.fetcher, std::span<const bool>{line.nbgWindow[bgIndex]},
+                line.field != 0);
+    }
+    const Pixels &from = chain.output.pixels;
+    Layer &to = line.layers[bgIndex + LYR_NBG0_RBG1];
+    std::copy_n(from.color.begin(), line.width, to.color.begin());
+    std::copy_n(from.priority.begin(), line.width, to.priority.begin());
+    std::copy_n(from.specialColorCalc.begin(), line.width, to.specialColorCalc.begin());
+}
+
+// Whether what the line before left shows in this one: a mosaic's lines are copies, and with some access timings the
+// VDP2 is a character or a cell's scroll behind.
+bool SoftwareVDPRenderer::Upscaler::NeedsLineBefore(const Line &line, uint32 bgIndex) {
+    const BGParams &bgParams = line.regs.bgParams[bgIndex + 1];
+    return bgParams.mosaicEnable || (bgParams.vcellScrollEnable && line.nbgStates[bgIndex].vcellScrollDelay) ||
+           std::any_of(bgParams.charPatDelay.begin(), bgParams.charPatDelay.end(), std::identity{});
+}
+
+// The flat backgrounds of the lines gathered, shared out. Returns how many parts.
+uint32 SoftwareVDPRenderer::Upscaler::SplitNBGs(const std::vector<std::unique_ptr<Line>> &lines) {
+    uint32 parts = 0;
+    for (uint32 field = 0; field < m_fields; ++field) {
+        for (uint32 bg = 0; bg < 4; ++bg) {
+            bool drawn = false, inOrder = false;
+            for (uint32 i = field; i < m_lineCount; i += m_fields) {
+                if (lines[i]->nbgDrawn[bg]) {
+                    drawn = true;
+                    inOrder |= NeedsLineBefore(*lines[i], bg);
+                }
+            }
+            if (!drawn) {
+                continue;
+            }
+            const uint32 step = inOrder ? m_lineCount : kNBGLines * m_fields;
+            for (uint32 from = 0; from < m_lineCount; from += step) {
+                const uint32 to = std::min(from + step, m_lineCount);
+                m_nbgParts[parts++] = {static_cast<uint8>(field), static_cast<uint8>(bg), static_cast<uint8>(from),
+                                       static_cast<uint8>(to), to == m_lineCount};
+            }
+        }
+    }
+    return parts;
+}
+
+// `own`: the thread's, for a part that leaves nothing. The last one leaves what the lines gathered after these may need.
+void SoftwareVDPRenderer::Upscaler::DrawNBGPart(std::vector<std::unique_ptr<Line>> &lines, const NBGPart &part,
+                                                NBGChain &own) {
+    NBGChain &chain = part.last ? *m_nbgChains[part.field][part.bgIndex] : own;
+    for (uint32 i = part.from; i < part.to; ++i) {
+        Line &line = *lines[i];
+        if (line.field != part.field || !line.nbgDrawn[part.bgIndex]) {
+            continue;
+        }
+        chain.fetcher.lastCharIndex = 0xFFFFFFFF; // as VDP2PrepareLine
+        chain.fetcher.lastCellX = 0xFF;
+        chain.fetcher.charDataAddress = 0xFFFFFFFF;
+        switch (part.bgIndex) {
+        case 0: DrawNBG<0>(line, chain); break;
+        case 1: DrawNBG<1>(line, chain); break;
+        case 2: DrawNBG<2>(line, chain); break;
+        case 3: DrawNBG<3>(line, chain); break;
+        }
+    }
 }
 
 // Where a line repeats itself, its pixels are worked out once.
@@ -995,9 +1130,25 @@ void SoftwareVDPRenderer::Upscaler::VDP2Start() {
         const config::RenderTimes::Timer timer{Times().gatherWait};
         m_vdp2Workers.Finish();
     }
-    m_vdp2Workers.Start(m_lineCount, [this, &lines = m_lines[m_gathering]](uint32 unit, uint32 worker) {
+    // First the flat backgrounds, then the lines made of them
+    auto &lines = m_lines[m_gathering];
+    const uint32 parts = SplitNBGs(lines);
+    m_nbgPartsLeft.store(parts, std::memory_order_relaxed);
+    m_vdp2Workers.Start(parts + m_lineCount, [this, &lines, parts](uint32 unit, uint32 worker) {
+        if (unit < parts) {
+            const config::RenderTimes::Timer timer{Times().flat};
+            DrawNBGPart(lines, m_nbgParts[unit], m_scratch[worker]->nbg);
+            m_nbgPartsLeft.fetch_sub(1, std::memory_order_release);
+            return;
+        }
+        while (m_nbgPartsLeft.load(std::memory_order_acquire) != 0) {
+            std::this_thread::yield();
+        }
         const config::RenderTimes::Timer timer{Times().compose};
-        const Line &line = *lines[unit];
+        Line &line = *lines[unit - parts];
+        if (line.regs.TVMD.DISP) {
+            FindRuns(line);
+        }
         for (uint32 subline = 0; subline < m_scaleY; ++subline) {
             if (subline > 0 && SameAsAbove(line, subline)) {
                 const size_t width = size_t(line.width) * m_scaleX;

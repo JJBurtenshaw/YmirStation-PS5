@@ -240,6 +240,9 @@ private:
         std::array<std::array<std::array<uint32, 16>, 2>, 2> rbgPages;
 
         std::array<Layer, 6> layers;                          // at the Saturn's resolution; [0] unused
+        std::array<bool, 4> nbgDrawn;                         // the flat backgrounds the threads draw first, from:
+        std::array<NBGLayerState, 4> nbgStates;
+        std::array<std::array<bool, kMaxResH>, 4> nbgWindow;
         std::array<bool, 2> rbgScaled;                        // the rotation background is worked out for every pixel
         std::array<Rotation, 2> rotation;
         std::array<std::array<Color888, kMaxNormalResH>, 2> rbgLineColors;
@@ -252,6 +255,12 @@ private:
         std::array<uint8, kMaxResH> flatSame; // all of the above is the same as at the pixel before
     };
 
+    // What drawing a line of a flat background leaves to the next
+    struct NBGChain {
+        VRAMFetcher fetcher;
+        LayerOutput output;
+    };
+
     // What a thread composes a line in
     struct Scratch {
         std::array<SpritePixel, kMaxWidth> sprite, mesh; // where a run of the same ones starts
@@ -262,12 +271,24 @@ private:
         std::array<uint16, kMaxWidth + 1> starts; // the pixels that aren't
         std::array<std::array<uint8, 3>, kMaxWidth> stack;
         std::array<uint8, kMaxWidth> gradationMask;
+        NBGChain nbg;
     };
 
     static constexpr uint32 kLinesAtOnce = 16; // even: a line's two fields go together
     // The lines being gathered, and those being composed meanwhile
     std::array<std::vector<std::unique_ptr<Line>>, 2> m_lines;
-    std::array<uint32, 2> m_readsBanks{}; // the VRAM banks composing them reads, a bit each: a rotation background's
+    std::array<uint32, 2> m_readsBanks{}; // the VRAM banks that reads, a bit each: the backgrounds'
+    // The flat backgrounds: what a line leaves to the next one of the same background and field. One thread draws those
+    // in their order where that matters (NeedsLineBefore); else they are split among the threads.
+    std::array<std::array<std::unique_ptr<NBGChain>, 4>, 2> m_nbgChains; // [field][background]
+    static constexpr uint32 kNBGLines = 2; // of a field, in a part of a split one
+    struct NBGPart {
+        uint8 field, bgIndex;
+        uint8 from, to; // in the lines gathered
+        bool last;
+    };
+    std::array<NBGPart, 2 * 4 * kLinesAtOnce / kNBGLines> m_nbgParts;
+    std::atomic<uint32> m_nbgPartsLeft{0};
     uint32 m_gathering = 0;
     uint32 m_lineCount = 0;
     std::vector<std::unique_ptr<Scratch>> m_scratch;
@@ -284,6 +305,11 @@ private:
     template <bool altField>
     void GatherLine(Line &line, const Line *mainField);
     void GatherRotation(Line &line, uint32 index);
+    template <uint32 bgIndex>
+    void DrawNBG(Line &line, NBGChain &chain);
+    static bool NeedsLineBefore(const Line &line, uint32 bgIndex);
+    uint32 SplitNBGs(const std::vector<std::unique_ptr<Line>> &lines);
+    void DrawNBGPart(std::vector<std::unique_ptr<Line>> &lines, const NBGPart &part, NBGChain &own);
     void FindRuns(Line &line);
     size_t SpriteRow(const Line &line, uint32 subline) const;
     bool SameAsAbove(const Line &line, uint32 subline) const;

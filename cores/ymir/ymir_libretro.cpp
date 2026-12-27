@@ -438,11 +438,13 @@ void LogRenderTimes() {
         const auto take = [&](auto &value) { return value.exchange(0) / 1e6 / frames; };
         auto &t = E::times;
         const double wait1 = take(t.waitVDP1), wait2 = take(t.waitVDP2), gather = take(t.gather),
-                     gather_wait = take(t.gatherWait), compose = take(t.compose), shapes = take(t.shapes);
+                     sprites = take(t.sprites), rotation = take(t.rotation), gather_wait = take(t.gatherWait),
+                     flat = take(t.flat), compose = take(t.compose), shapes = take(t.shapes);
         Log(RETRO_LOG_INFO,
             "drawing at %dx: %.1f ms a frame, of it waiting for the VDP1 %.1f and the VDP2 %.1f; threads: VDP2 gathering "
-            "%.1f and waiting %.1f, composing %.1f, shapes %.1f; %.1f early stops a frame",
-            resolution_scale, total / frames, wait1, wait2, gather, gather_wait, compose, shapes,
+            "%.1f (sprites %.1f, rotation %.1f) and waiting %.1f, flat backgrounds %.1f, composing %.1f, shapes %.1f; "
+            "%.1f early stops a frame",
+            resolution_scale, total / frames, wait1, wait2, gather, sprites, rotation, gather_wait, flat, compose, shapes,
             double(t.stops.exchange(0)) / frames);
     }
 }

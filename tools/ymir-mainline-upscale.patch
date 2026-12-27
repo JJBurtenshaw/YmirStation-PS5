@@ -21,10 +21,10 @@ index 7bf5fa0f..b183eb81 100644
      // Threading
  
 diff --git a/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp b/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
-index caf62a61..67632d4d 100644
+index caf62a61..0b5031e1 100644
 --- a/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
 +++ b/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
-@@ -11,9 +11,38 @@
+@@ -11,9 +11,41 @@
  #include <ymir/core/types.hpp>
  
  #include <array>
@@ -38,7 +38,10 @@ index caf62a61..67632d4d 100644
 +    std::atomic<uint64> waitVDP1{0};    // the emulation, waiting for the VDP1's thread as the framebuffers swap
 +    std::atomic<uint64> waitVDP2{0};    // and for the VDP2's, at the end of the frame
 +    std::atomic<uint64> gather{0};      // larger pictures: the VDP2's thread, gathering lines
++    std::atomic<uint64> sprites{0};     // of it, Ymir's own sprite layer and the windows
++    std::atomic<uint64> rotation{0};    // of it, the rotation backgrounds' coordinates
 +    std::atomic<uint64> gatherWait{0};  // that thread, composing with the others or waiting for them
++    std::atomic<uint64> flat{0};        // drawing the flat backgrounds, on all threads
 +    std::atomic<uint64> compose{0};     // composing, on all threads
 +    std::atomic<uint64> shapes{0};      // drawing shapes, on all threads
 +    std::atomic<uint64> stops{0};       // (a count) lines composed early, as the game wrote what they read
@@ -63,7 +66,7 @@ index caf62a61..67632d4d 100644
  /// @brief Graphics enhancements configuration.
  struct Enhancements {
      /// @brief Enable or disable deinterlacing of double-density interlaced frames.
-@@ -25,6 +54,14 @@ struct Enhancements {
+@@ -25,6 +57,14 @@ struct Enhancements {
      /// with half-transparency on top of other graphics.
      bool transparentMeshes = false;
  
