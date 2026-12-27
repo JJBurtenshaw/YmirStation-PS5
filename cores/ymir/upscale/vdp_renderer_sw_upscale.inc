@@ -77,26 +77,36 @@ void UpscaleWorkers::Run(uint32 units, const std::function<void(uint32 unit, uin
 SoftwareVDPRenderer::Upscaler::Upscaler(SoftwareVDPRenderer &renderer, uint32 scale)
     : scale(std::clamp<uint32>(scale, 1, kMaxScale))
     , r(renderer)
-    , m_vdp1Workers(this->scale > 1 ? 2 : 0, "VDP1 upscale")
-    , m_vdp2Workers(this->scale - 1, "VDP2 upscale") {
-    for (uint32 i = 0; i < 2; ++i) {
-        m_fb[i].resize(size_t(kFBWidth) * kFBHeight * this->scale * this->scale);
-        m_meshFB[i].resize(m_fb[i].size());
-    }
+    , m_vdp1Workers(this->scale > 1 ? 3 : 0, "VDP1 upscale")
+    , m_vdp2Workers(this->scale > 1 ? this->scale + 1 : 0, "VDP2 upscale") {
     for (uint32 i = 0; i < kLinesAtOnce; ++i) {
         m_lines.push_back(std::make_unique<Line>());
     }
     for (uint32 i = 0; i < m_vdp2Workers.Count(); ++i) {
         m_scratch.push_back(std::make_unique<Scratch>());
     }
-    m_frame.resize(size_t(kMaxNormalResH) * kMaxNormalResV * this->scale * this->scale);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // VDP1
 
-bool SoftwareVDPRenderer::Upscaler::Supported(const VDP1RegTVMR &tvmr) const {
-    return !tvmr.pixel8Bits && tvmr.fbSizeH == kFBWidth && tvmr.fbSizeV == kFBHeight;
+// How large the framebuffer is made for what the VDP1 and the VDP2 are set to now. False: not drawn larger.
+bool SoftwareVDPRenderer::Upscaler::GetFormat(const VDP1RegTVMR &tvmr, FBFormat &format) const {
+    const auto &tvmd = r.VDP2GetRegs().TVMD;
+    if (tvmr.hdtvEnable || (tvmd.HRESOn & 0b100)) {
+        return false;
+    }
+    const bool hiRes = tvmd.HRESOn & 0b010;
+    format = {.width = tvmr.fbSizeH, .height = tvmr.fbSizeV, .pixel8Bits = tvmr.pixel8Bits};
+    if (tvmr.fbRotEnable) {
+        format.scaleX = scale;
+    } else if (tvmr.pixel8Bits) { // 1024 wide: a pixel each in the high-resolution modes, else two to one
+        format.scaleX = hiRes ? HiResScale() : (scale + 1) / 2;
+    } else { // 512 wide: two pixels each in the high-resolution modes
+        format.scaleX = hiRes ? HiResScale() * (scale > 1 ? 2 : 1) : scale;
+    }
+    format.scaleY = tvmd.LSMDn == InterlaceMode::DoubleDensity ? HiResScale() * 2 : scale;
+    return true;
 }
 
 void SoftwareVDPRenderer::Upscaler::VDP1Invalidate() {
@@ -107,21 +117,34 @@ void SoftwareVDPRenderer::Upscaler::VDP1Invalidate() {
 }
 
 // A framebuffer from Ymir's, each pixel a block.
-void SoftwareVDPRenderer::Upscaler::VDP1Refill(uint32 fbIndex) {
-    const auto enlarge = [&](const SpriteFB &from, Framebuffer &to) {
-        const size_t pitch = size_t(kFBWidth) * scale;
-        for (uint32 y = 0; y < kFBHeight; ++y) {
-            uint16 *row = &to[y * scale * pitch];
-            for (uint32 x = 0; x < kFBWidth; ++x) {
-                std::fill_n(row + x * scale, scale, util::ReadBE<uint16>(&from[(y * kFBWidth + x) * sizeof(uint16)]));
-            }
-            for (uint32 i = 1; i < scale; ++i) {
-                std::copy_n(row, pitch, row + i * pitch);
+void SoftwareVDPRenderer::Upscaler::VDP1Refill(uint32 fbIndex, const FBFormat &format) {
+    const size_t pitch = format.Pitch();
+    const size_t size = pitch * format.height * format.scaleY;
+    m_format[fbIndex] = format;
+    // The odd lines have their own framebuffer while Ymir deinterlaces
+    const bool fields = r.m_enhancements.deinterlace && r.VDP2GetRegs().TVMD.LSMDn == InterlaceMode::DoubleDensity;
+    const auto enlarge = [&](const SpriteFB &even, const SpriteFB &odd, Framebuffer &to) {
+        if (to.size() < size) {
+            to.resize(size);
+        }
+        for (uint32 y = 0; y < format.height; ++y) {
+            for (uint32 i = 0; i < format.scaleY; ++i) {
+                uint16 *row = &to[(y * format.scaleY + i) * pitch];
+                if (i > 0 && !(fields && i == format.scaleY / 2)) {
+                    std::copy_n(row - pitch, pitch, row);
+                    continue;
+                }
+                const SpriteFB &from = i == 0 ? even : odd;
+                for (uint32 x = 0; x < format.width; ++x) {
+                    const size_t at = size_t(y) * format.width + x;
+                    const uint16 value = format.pixel8Bits ? from[at] : util::ReadBE<uint16>(&from[at * sizeof(uint16)]);
+                    std::fill_n(row + x * format.scaleX, format.scaleX, value);
+                }
             }
         }
     };
-    enlarge(r.VDP1GetRendererFBRAM(false, fbIndex), m_fb[fbIndex]);
-    enlarge(r.m_meshFBRAM[0][fbIndex], m_meshFB[fbIndex]);
+    enlarge(r.VDP1GetRendererFBRAM(false, fbIndex), r.m_altFBRAM[fbIndex], m_fb[fbIndex]);
+    enlarge(r.m_meshFBRAM[0][fbIndex], r.m_meshFBRAM[1][fbIndex], m_meshFB[fbIndex]);
     m_stale[fbIndex] = false;
 }
 
@@ -130,26 +153,34 @@ void SoftwareVDPRenderer::Upscaler::VDP1Refill(uint32 fbIndex) {
 bool SoftwareVDPRenderer::Upscaler::VDP1Ready() {
     const uint32 fbIndex = r.m_state.fbIndex.draw;
     const VDP1Regs &regs1 = r.VDP1GetRegs();
-    if (!Supported(regs1.tvmr) || regs1.dblInterlaceEnable || r.m_VDP1doubleV) {
+    const bool doubleDensity = r.VDP2GetRegs().TVMD.LSMDn == InterlaceMode::DoubleDensity;
+    FBFormat format;
+    if (!GetFormat(regs1.tvmr, format) || (regs1.dblInterlaceEnable && !doubleDensity) ||
+        (r.m_VDP1doubleV && !doubleDensity)) {
         VDP1Flush();
         m_stale[fbIndex] = true;
         return false;
     }
-    if (m_stale[fbIndex]) {
-        VDP1Refill(fbIndex);
+    if (m_stale[fbIndex] || m_format[fbIndex] != format) {
+        VDP1Flush();
+        VDP1Refill(fbIndex, format);
     }
     if (m_transparentMeshes != r.m_enhancements.transparentMeshes) {
         VDP1Flush();
         m_transparentMeshes = r.m_enhancements.transparentMeshes;
     }
+    // Y counts the picture's lines when the game draws for interlace, or Ymir makes it so; else the framebuffer's rows
+    m_unitX = format.scaleX;
+    m_unitY = regs1.dblInterlaceEnable || r.m_VDP1doubleV ? format.scaleY / 2 : format.scaleY;
     return true;
 }
 
 void SoftwareVDPRenderer::Upscaler::VDP1Finish() {
     VDP1Flush();
     const uint32 fbIndex = r.m_state.fbIndex.draw;
-    if (m_stale[fbIndex] && Supported(r.VDP1GetRegs().tvmr)) {
-        VDP1Refill(fbIndex);
+    FBFormat format;
+    if (m_stale[fbIndex] && GetFormat(r.VDP1GetRegs().tvmr, format)) {
+        VDP1Refill(fbIndex, format);
     }
 }
 
@@ -158,28 +189,53 @@ void SoftwareVDPRenderer::Upscaler::VDP1Erase(uint64 cycles) {
     const uint32 fbIndex = r.m_state.fbIndex.display;
     const VDP1Regs &regs1 = r.VDP1GetRegs();
     const VDP2Regs &regs2 = r.VDP2GetRegs();
-    if (!Supported(regs1.tvmr) || regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity) {
+    const FBFormat &format = m_format[fbIndex];
+    if (!format.Matches(regs1.tvmr)) {
         m_stale[fbIndex] = true;
-        return;
     }
     if (m_stale[fbIndex]) {
         return; // made from Ymir's when it is needed, erased as Ymir's was
     }
+    const uint32 scaleV = regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity ? 1 : 0;
     const uint32 maxH = (regs2.TVMD.HRESOn & 1) ? 428 : 400;
+    const uint32 maxV = r.m_VRes >> scaleV;
     const uint32 x1 = std::min<uint32>(regs1.eraseX1Latch, maxH);
     const uint32 x3 = std::min<uint32>(regs1.eraseX3Latch, maxH);
-    const uint32 y1 = std::min<uint32>(regs1.eraseY1Latch, r.m_VRes);
-    const uint32 y3 = std::min<uint32>(regs1.eraseY3Latch, r.m_VRes);
-    const size_t pitch = size_t(kFBWidth) * scale;
-    for (uint32 y = y1; y <= y3 && x1 < x3 && cycles > 0; ++y) {
-        const uint32 count = static_cast<uint32>(std::min<uint64>(x3 - x1, cycles));
+    const uint32 y1 = std::min<uint32>(regs1.eraseY1Latch, maxV) << scaleV;
+    const uint32 y3 = std::min<uint32>(regs1.eraseY3Latch, maxV) << scaleV;
+
+    // It writes 16-bit words, two pixels each in an 8-bit framebuffer
+    const uint32 perWord = format.pixel8Bits ? 2 : 1;
+    const uint32 rowWords = format.width / perWord;
+    const uint32 lines = (rowWords * format.height) >> regs1.tvmr.eraseOffsetShift; // more would go over them again
+    const uint16 value = regs1.eraseWriteValueLatch;
+    const uint16 first = format.pixel8Bits ? value >> 8 : value, second = value & 0xFF;
+    const size_t pitch = format.Pitch();
+    const auto fill = [&](uint16 *row, uint32 count) {
+        if (perWord == 1 || first == second) {
+            std::fill_n(row, size_t(count) * perWord * format.scaleX, first);
+            return;
+        }
+        for (uint32 i = 0; i < count; ++i) {
+            row = std::fill_n(row, format.scaleX, first);
+            row = std::fill_n(row, format.scaleX, second);
+        }
+    };
+    for (uint32 y = y1; y <= y3 && y - y1 < lines && x1 < x3 && cycles > 0; ++y) {
+        uint32 count = static_cast<uint32>(std::min<uint64>(x3 - x1, cycles));
         cycles -= count;
-        for (uint32 i = 0; i < scale; ++i) {
-            const size_t at = ((y % kFBHeight) * scale + i) * pitch + x1 * scale;
-            std::fill_n(&m_fb[fbIndex][at], count * scale, regs1.eraseWriteValueLatch);
-            if (r.m_enhancements.transparentMeshes) {
-                std::fill_n(&m_meshFB[fbIndex][at], count * scale, 0);
+        for (uint32 word = (y << regs1.tvmr.eraseOffsetShift) + x1; count > 0;) {
+            const uint32 row = (word / rowWords) % format.height, column = word % rowWords;
+            const uint32 part = std::min(count, rowWords - column);
+            for (uint32 i = 0; i < format.scaleY; ++i) {
+                const size_t at = (size_t(row) * format.scaleY + i) * pitch + size_t(column) * perWord * format.scaleX;
+                fill(&m_fb[fbIndex][at], part);
+                if (r.m_enhancements.transparentMeshes) {
+                    std::fill_n(&m_meshFB[fbIndex][at], size_t(part) * perWord * format.scaleX, 0);
+                }
             }
+            word += part;
+            count -= part;
         }
     }
 }
@@ -189,17 +245,26 @@ void SoftwareVDPRenderer::Upscaler::VDP1FBWritten(uint32 address) {
     if (m_stale[fbIndex]) {
         return;
     }
-    if (!Supported(r.VDP1GetRegs().tvmr)) {
-        VDP1Flush();
+    VDP1Flush();
+    const FBFormat &format = m_format[fbIndex];
+    if (!format.Matches(r.VDP1GetRegs().tvmr)) {
         m_stale[fbIndex] = true;
         return;
     }
-    VDP1Flush();
     address &= 0x3FFFE;
-    const uint16 value = util::ReadBE<uint16>(&r.VDP1GetRendererFBRAM(false, fbIndex)[address]);
-    const uint32 x = (address / sizeof(uint16)) % kFBWidth, y = (address / sizeof(uint16)) / kFBWidth;
-    for (uint32 i = 0; i < scale; ++i) {
-        std::fill_n(&m_fb[fbIndex][(y * scale + i) * kFBWidth * scale + x * scale], scale, value);
+    const uint8 *from = &r.VDP1GetRendererFBRAM(false, fbIndex)[address];
+    const auto write = [&](uint32 pixel, uint16 value) {
+        const uint32 x = pixel % format.width, y = pixel / format.width;
+        for (uint32 i = 0; i < format.scaleY; ++i) {
+            const size_t at = (size_t(y) * format.scaleY + i) * format.Pitch() + size_t(x) * format.scaleX;
+            std::fill_n(&m_fb[fbIndex][at], format.scaleX, value);
+        }
+    };
+    if (format.pixel8Bits) {
+        write(address, from[0]);
+        write(address + 1, from[1]);
+    } else {
+        write(address / sizeof(uint16), util::ReadBE<uint16>(from));
     }
 }
 
@@ -302,7 +367,7 @@ void SoftwareVDPRenderer::Upscaler::VDP1Quad(uint32 cmdAddress, bool textured, V
     // The corners. A Saturn quad covers its corner pixels whole, so each goes to the outer corner of its block, seen from
     // the quad's middle: sprites side by side still touch, and an edge two quads share leaves no gap. With no middle to
     // tell by (a quad one pixel wide), by the corner's own place: A top left, B top right, C bottom right, D bottom left.
-    const sint32 s = static_cast<sint32>(scale);
+    const sint32 sx = static_cast<sint32>(m_unitX), sy = static_cast<sint32>(m_unitY);
     sint32 sumX = 0, sumY = 0;
     for (const auto &c : coords) {
         sumX += c.x();
@@ -312,8 +377,8 @@ void SoftwareVDPRenderer::Upscaler::VDP1Quad(uint32 cmdAddress, bool textured, V
         const sint32 dx = coords[i].x() * 4 - sumX, dy = coords[i].y() * 4 - sumY;
         const bool right = dx != 0 ? dx > 0 : i == 1 || i == 2;
         const bool bottom = dy != 0 ? dy > 0 : i >= 2;
-        prim.x[i] = coords[i].x() * s + (right ? s - 1 : 0);
-        prim.y[i] = coords[i].y() * s + (bottom ? s - 1 : 0);
+        prim.x[i] = coords[i].x() * sx + (right ? sx - 1 : 0);
+        prim.y[i] = coords[i].y() * sy + (bottom ? sy - 1 : 0);
     }
     if (prim.mode.gouraudEnable) {
         prim.gouraud = ReadGouraud(cmdAddress);
@@ -324,7 +389,7 @@ void SoftwareVDPRenderer::Upscaler::VDP1Quad(uint32 cmdAddress, bool textured, V
         const auto &ctx = r.m_state.state1;
         const auto [minX, maxX] = std::minmax({coords[0].x(), coords[1].x(), coords[2].x(), coords[3].x()});
         const auto [minY, maxY] = std::minmax({coords[0].y(), coords[1].y(), coords[2].y(), coords[3].y()});
-        if (maxX < 0 || maxY < 0 || minX > ctx.sysClipH || minY > ctx.sysClipV) {
+        if (maxX < 0 || maxY < 0 || minX > ctx.sysClipH || minY > ((ctx.sysClipV << r.m_VDP1doubleV) | r.m_VDP1doubleV)) {
             return;
         }
         // High-speed shrink skips every other texel of the lines that are shorter than the texture; which ones is the
@@ -338,7 +403,7 @@ void SoftwareVDPRenderer::Upscaler::VDP1Quad(uint32 cmdAddress, bool textured, V
     VDP1Add(prim);
 }
 
-// A line, as wide as the Saturn's: a quad along it, `scale` pixels thick.
+// A line, as wide as the Saturn's: a quad along it, one of its pixels thick.
 void SoftwareVDPRenderer::Upscaler::VDP1Line(uint32 cmdAddress, CoordS32 coord1, CoordS32 coord2, uint32 gouraud1,
                                              uint32 gouraud2) {
     if (!VDP1Ready()) {
@@ -347,16 +412,17 @@ void SoftwareVDPRenderer::Upscaler::VDP1Line(uint32 cmdAddress, CoordS32 coord1,
     Prim prim{};
     prim.mode.u16 = r.VDP1ReadRendererVRAM<uint16>(cmdAddress + 0x04);
     prim.color = r.VDP1ReadRendererVRAM<uint16>(cmdAddress + 0x06);
-    const sint32 s = static_cast<sint32>(scale);
+    const sint32 sx = static_cast<sint32>(m_unitX), sy = static_cast<sint32>(m_unitY);
     const sint32 dx = coord2.x() - coord1.x(), dy = coord2.y() - coord1.y();
     const bool xMajor = std::abs(dx) >= std::abs(dy);
-    const sint32 end1 = (xMajor ? dx : dy) < 0 ? s - 1 : 0, end2 = s - 1 - end1;
+    const sint32 lastAlong = (xMajor ? sx : sy) - 1, lastAcross = (xMajor ? sy : sx) - 1;
+    const sint32 end1 = (xMajor ? dx : dy) < 0 ? lastAlong : 0, end2 = lastAlong - end1;
     for (uint32 i = 0; i < 4; ++i) {
         const bool second = i == 1 || i == 2;
-        const sint32 along = second ? end2 : end1, across = i >= 2 ? s - 1 : 0;
+        const sint32 along = second ? end2 : end1, across = i >= 2 ? lastAcross : 0;
         const CoordS32 &c = second ? coord2 : coord1;
-        prim.x[i] = c.x() * s + (xMajor ? along : across);
-        prim.y[i] = c.y() * s + (xMajor ? across : along);
+        prim.x[i] = c.x() * sx + (xMajor ? along : across);
+        prim.y[i] = c.y() * sy + (xMajor ? across : along);
     }
     if (prim.mode.gouraudEnable) {
         const auto colors = ReadGouraud(cmdAddress);
@@ -367,13 +433,15 @@ void SoftwareVDPRenderer::Upscaler::VDP1Line(uint32 cmdAddress, CoordS32 coord1,
 
 void SoftwareVDPRenderer::Upscaler::VDP1Add(Prim &prim) {
     const auto &ctx = r.m_state.state1;
-    const sint32 s = static_cast<sint32>(scale);
-    prim.clipX = std::min<sint32>(ctx.sysClipH, kFBWidth - 1) * s + s - 1;
-    prim.clipY = std::min<sint32>(ctx.sysClipV, kFBHeight - 1) * s + s - 1;
-    prim.userX0 = ctx.userClipX0 * s;
-    prim.userY0 = ctx.userClipY0 * s;
-    prim.userX1 = ctx.userClipX1 * s + s - 1;
-    prim.userY1 = ctx.userClipY1 * s + s - 1;
+    const FBFormat &format = m_format[r.m_state.fbIndex.draw];
+    const sint32 sx = static_cast<sint32>(m_unitX), sy = static_cast<sint32>(m_unitY);
+    const uint32 doubleV = r.m_VDP1doubleV; // Ymir doubled the coordinates, not the clipping
+    prim.clipX = std::min<sint32>((ctx.sysClipH + 1) * sx, format.Pitch()) - 1;
+    prim.clipY = std::min<sint32>(((ctx.sysClipV + 1) << doubleV) * sy, format.height * format.scaleY) - 1;
+    prim.userX0 = ctx.userClipX0 * sx;
+    prim.userY0 = (ctx.userClipY0 << doubleV) * sy;
+    prim.userX1 = (ctx.userClipX1 + 1) * sx - 1;
+    prim.userY1 = ((ctx.userClipY1 + 1) << doubleV) * sy - 1;
     if (prim.mode.userClippingEnable && !prim.mode.clippingMode) { // only inside it: one rectangle with the system's
         prim.clipX = std::min(prim.clipX, prim.userX1);
         prim.clipY = std::min(prim.clipY, prim.userY1);
@@ -399,13 +467,14 @@ void SoftwareVDPRenderer::Upscaler::VDP1Flush() {
         // Bands of the picture: in each, every primitive in the order they were drawn
         static constexpr uint32 kBandLines = 16;
         const uint32 fbIndex = r.m_state.fbIndex.draw;
-        const sint32 band = static_cast<sint32>(kBandLines * scale);
+        const FBFormat &format = m_format[fbIndex];
+        const sint32 band = static_cast<sint32>(kBandLines * format.scaleY);
         if (m_pendingPixels < 16 * 1024) {
             for (const Prim &prim : m_prims) {
-                Rasterize(prim, fbIndex, 0, kFBHeight * scale);
+                Rasterize(prim, fbIndex, 0, format.height * format.scaleY);
             }
         } else {
-            m_vdp1Workers.Run(kFBHeight / kBandLines, [&](uint32 unit, uint32) {
+            m_vdp1Workers.Run(format.height / kBandLines, [&](uint32 unit, uint32) {
                 for (const Prim &prim : m_prims) {
                     Rasterize(prim, fbIndex, unit * band, (unit + 1) * band);
                 }
@@ -422,11 +491,11 @@ void SoftwareVDPRenderer::Upscaler::Rasterize(const Prim &prim, uint32 fbIndex, 
     if (maxY < bandY0 || minY >= bandY1) {
         return;
     }
-    using Fn = void (Upscaler::*)(const Prim &, uint16 *, uint16 *, sint32, sint32);
-    // [textured][gouraud][operation: colorCalcBits, or 4 with MSB On]
+    using Fn = void (Upscaler::*)(const Prim &, const FBFormat &, uint16 *, uint16 *, sint32, sint32);
+    // [textured][gouraud][operation: colorCalcBits, 4 with MSB On; 5 and 6 (MSB On) in an 8-bit framebuffer]
     static constexpr auto fns = [] {
-        std::array<std::array<std::array<Fn, 5>, 2>, 2> arr{};
-        util::constexpr_for<5>([&](auto op) {
+        std::array<std::array<std::array<Fn, 7>, 2>, 2> arr{};
+        util::constexpr_for<7>([&](auto op) {
             arr[0][0][op()] = &Upscaler::RasterizeQuad<false, false, op()>;
             arr[0][1][op()] = &Upscaler::RasterizeQuad<false, true, op()>;
             arr[1][0][op()] = &Upscaler::RasterizeQuad<true, false, op()>;
@@ -434,17 +503,19 @@ void SoftwareVDPRenderer::Upscaler::Rasterize(const Prim &prim, uint32 fbIndex, 
         });
         return arr;
     }();
-    const uint32 op = prim.mode.msbOn ? 4 : prim.mode.colorCalcBits;
-    (this->*fns[prim.textured][prim.mode.gouraudEnable][op])(prim, m_fb[fbIndex].data(), m_meshFB[fbIndex].data(),
-                                                             bandY0, bandY1);
+    const FBFormat &format = m_format[fbIndex];
+    const bool gouraud = prim.mode.gouraudEnable && !format.pixel8Bits;
+    const uint32 op = format.pixel8Bits ? (prim.mode.msbOn ? 6 : 5) : prim.mode.msbOn ? 4 : prim.mode.colorCalcBits;
+    (this->*fns[prim.textured][gouraud][op])(prim, format, m_fb[fbIndex].data(), m_meshFB[fbIndex].data(), bandY0,
+                                             bandY1);
 }
 
 // The VDP1's way of drawing: a line from each point of the edge A-D to the one across it on B-C, with a pixel more where
 // a line steps sideways, so neighbouring lines leave no holes. Only the parts inside the clipping and the band are
 // walked.
 template <bool textured, bool gouraud, uint32 op>
-void SoftwareVDPRenderer::Upscaler::RasterizeQuad(const Prim &prim, uint16 *fb, uint16 *mesh, sint32 bandY0,
-                                                  sint32 bandY1) {
+void SoftwareVDPRenderer::Upscaler::RasterizeQuad(const Prim &prim, const FBFormat &format, uint16 *fb,
+                                                  uint16 *mesh, sint32 bandY0, sint32 bandY1) {
     static constexpr sint64 kOne = 1ll << 16, kHalf = kOne / 2;
     const bool meshEnable = prim.mode.meshEnable;
     const bool meshLayer = meshEnable && m_transparentMeshes, meshHoles = meshEnable && !m_transparentMeshes;
@@ -457,7 +528,7 @@ void SoftwareVDPRenderer::Upscaler::RasterizeQuad(const Prim &prim, uint16 *fb, 
     if (clipX0 > clipX1 || clipY0 > clipY1) {
         return;
     }
-    const size_t pitch = size_t(kFBWidth) * scale;
+    const size_t pitch = format.Pitch();
 
     const auto plot = [&](sint32 x, sint32 y, uint16 src) {
         if (x < clipX0 || x > clipX1 || y < clipY0 || y > clipY1) {
@@ -474,6 +545,11 @@ void SoftwareVDPRenderer::Upscaler::RasterizeQuad(const Prim &prim, uint16 *fb, 
         if constexpr (op == 4) { // MSB On
             fb[at] = dst | 0x8000;
             return;
+        } else if constexpr (op == 6) { // MSB On, of 16-bit words: the left one of each two pixels
+            fb[at - ((x / format.scaleX) & 1) * format.scaleX] |= 0x80;
+            return;
+        } else if constexpr (op == 5) { // 8-bit pixels, never calculated with
+            dst = src & 0xFF;
         } else if constexpr (op == 0) { // replace
             dst = src;
         } else if constexpr (op == 1) { // shadow
@@ -613,22 +689,33 @@ void SoftwareVDPRenderer::Upscaler::RasterizeQuad(const Prim &prim, uint16 *fb, 
 void SoftwareVDPRenderer::Upscaler::VDP2Begin(bool clear) {
     VDP2Flush();
     const VDP2Regs &regs2 = r.VDP2GetRegs();
-    const bool larger = r.m_HRes <= kMaxNormalResH && r.m_VRes <= kMaxNormalResV && !r.m_exclusiveMonitor &&
-                        !regs2.TVMD.IsInterlaced();
-    const uint32 width = larger ? r.m_HRes : 0, height = larger ? r.m_VRes : 0;
-    if (clear || width != m_frameWidth || height != m_frameHeight) {
+    const bool interlaced = regs2.TVMD.IsInterlaced();
+    const uint32 lines = interlaced ? r.m_VRes / 2 : r.m_VRes;
+    const bool larger = r.m_HRes <= kMaxResH && lines <= kMaxNormalResV && !r.m_exclusiveMonitor;
+    const uint32 width = larger ? r.m_HRes : 0;
+    // Single-density interlace shows the same lines in both fields: they are drawn once, as a progressive picture
+    const uint32 fields = regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity ? 2 : 1;
+    const uint32 scaleX = width > kMaxNormalResH ? HiResScale() : scale;
+    const uint32 scaleY = fields == 2 ? HiResScale() : scale;
+    const size_t size = size_t(width) * scaleX * lines * fields * scaleY;
+    if (clear || width != m_frameWidth || lines != m_frameLines || fields != m_fields) {
+        m_frame.resize(std::max(m_frame.size(), size));
         std::fill(m_frame.begin(), m_frame.end(), 0xFF000000);
     }
     m_frameWidth = width;
-    m_frameHeight = height;
+    m_frameLines = lines;
+    m_frameVRes = r.m_VRes;
+    m_fields = fields;
+    m_scaleX = scaleX;
+    m_scaleY = scaleY;
 }
 
 uint32 *SoftwareVDPRenderer::Upscaler::Frame(uint32 &width, uint32 &height) {
-    if (m_frameWidth == 0 || m_frameWidth != r.m_HRes || m_frameHeight != r.m_VRes) {
+    if (m_frameWidth == 0 || m_frameWidth != r.m_HRes || m_frameVRes != r.m_VRes) {
         return nullptr;
     }
-    width = m_frameWidth * scale;
-    height = m_frameHeight * scale;
+    width = m_frameWidth * m_scaleX;
+    height = m_frameLines * m_fields * m_scaleY;
     return m_frame.data();
 }
 
@@ -686,7 +773,7 @@ void SoftwareVDPRenderer::Upscaler::GatherRotation(Line &line, uint32 index) {
         if (params.coeffTableEnable) {
             apply();
         }
-        for (uint32 x = 0; x <= line.width; ++x) {
+        for (uint32 x = 0; x <= line.width >> line.rotShift; ++x) {
             out.coords[next][x] = {static_cast<sint32>(((kx * scrX) >> 16) + Xp),
                                    static_cast<sint32>(((ky * scrY) >> 16) + Yp)};
             out.transparent[next][x] = params.coeffTableEnable && coeff.transparent;
@@ -702,16 +789,36 @@ void SoftwareVDPRenderer::Upscaler::GatherRotation(Line &line, uint32 index) {
 }
 
 bool SoftwareVDPRenderer::Upscaler::VDP2Line(uint32 y) {
-    if (m_frameWidth == 0 || m_frameWidth != r.m_HRes || y >= m_frameHeight) {
+    if (m_frameWidth == 0 || m_frameWidth != r.m_HRes || y >= m_frameLines) {
         return false;
     }
     r.VDP2PrepareLine(y);
+    Line &line = *m_lines[m_lineCount++];
+    line.y = y;
+    GatherLine<false>(line, nullptr);
+    if (m_fields == 2) {
+        Line &alt = *m_lines[m_lineCount++];
+        alt.y = y;
+        GatherLine<true>(alt, &line);
+    }
+    // Without a VDP2 thread nothing says when what the lines read changes: composed at once
+    if (m_lineCount == kLinesAtOnce || !r.m_threadedVDP2Rendering) {
+        VDP2Flush();
+    }
+    r.VDP2FinishLine(y);
+    return true;
+}
 
+// Everything a line is made of, as it is now. The alternate field's is the picture's next line: with both, Ymir's way of
+// deinterlacing.
+template <bool altField>
+void SoftwareVDPRenderer::Upscaler::GatherLine(Line &line, const Line *mainField) {
+    const uint32 y = line.y;
     const VDP2Regs &regs2 = r.VDP2GetRegs();
     const VDP2State &state2 = r.m_state.state2;
-    Line &line = *m_lines[m_lineCount];
-    line.y = y;
+    line.field = altField;
     line.width = m_frameWidth;
+    line.rotShift = m_frameWidth > kMaxNormalResH ? 1 : 0;
     line.regs = regs2;
     line.tvmr = r.VDP2GetVDP1TVMR();
     line.fbIndex = r.m_state.fbIndex.display;
@@ -719,35 +826,51 @@ bool SoftwareVDPRenderer::Upscaler::VDP2Line(uint32 y) {
     line.layerEnabled = state2.layerEnabled;
     line.lineBack = state2.lineBackLayerState;
     line.rbgPages = state2.rbgPageBaseAddresses;
+    if (!regs2.TVMD.DISP) {
+        return;
+    }
 
-    if (regs2.TVMD.DISP) {
-        const uint32 colorMode = regs2.vramControl.colorRAMMode;
-        const uint32 width = line.width;
+    const uint32 colorMode = regs2.vramControl.colorRAMMode;
+    const uint32 width = line.width;
 
-        // The windows, and Ymir's own sprite layer where something reads it: another layer's sprite window, or no larger
-        // framebuffer to draw it from
-        const bool rotation = regs2.bgEnabled[4] || regs2.bgEnabled[5];
-        line.spriteScaled = !m_stale[line.fbIndex] && Supported(line.tvmr);
-        if (line.tvmr.fbRotEnable && !rotation) {
-            line.spriteScaled = false; // Ymir draws it with the coordinates of the last line that had a rotation
-        }
-        bool spriteWindow = regs2.colorCalcParams.windowSet.enabled[2];
-        for (const auto &bgParams : regs2.bgParams) {
-            spriteWindow |= bgParams.windowSet.enabled[2];
-        }
-        auto &attrs = r.m_spriteLayerAttrs[0];
-        r.VDP2CalcWindow<false>(y, regs2, regs2.spriteParams.windowSet, std::span{attrs.window}.first(width));
-        std::copy_n(attrs.window.begin(), width, line.spriteWindow.begin());
-        if (spriteWindow || !line.spriteScaled) {
+    // The windows, and Ymir's own sprite layer where something reads it: another layer's sprite window, or no larger
+    // framebuffer to draw it from
+    const bool rotation = regs2.bgEnabled[4] || regs2.bgEnabled[5];
+    const FBFormat &format = m_format[line.fbIndex];
+    line.spriteScaled = !m_stale[line.fbIndex] && format.Matches(line.tvmr);
+    if (line.tvmr.pixel8Bits && regs2.spriteParams.mixedFormat) {
+        line.spriteScaled = false; // Ymir reads colours from pairs of its pixels
+    }
+    if (line.tvmr.fbRotEnable &&
+        (!rotation || line.rotShift || m_fields == 2 || format.scaleX != m_scaleX || format.scaleY != m_scaleY)) {
+        // Without a rotation, Ymir draws it with the coordinates of the last line that had one. The high-resolution
+        // modes have no rotated framebuffer.
+        line.spriteScaled = false;
+    }
+    bool spriteWindow = regs2.colorCalcParams.windowSet.enabled[2];
+    for (const auto &bgParams : regs2.bgParams) {
+        spriteWindow |= bgParams.windowSet.enabled[2];
+    }
+    auto &attrs = r.m_spriteLayerAttrs[altField];
+    r.VDP2CalcWindow<altField>(r.VDP2GetY<true>(y, regs2) ^ static_cast<uint32>(altField), regs2,
+                               regs2.spriteParams.windowSet, std::span{attrs.window}.first(width));
+    std::copy_n(attrs.window.begin(), width, line.spriteWindow.begin());
+    if (spriteWindow || !line.spriteScaled) {
+        if (altField && !r.m_enhancements.deinterlace) {
+            // Ymir has only one field's sprites: for both
+            attrs.shadowOrWindow = r.m_spriteLayerAttrs[0].shadowOrWindow;
+            line.spriteNative = mainField->spriteNative;
+            line.meshNative = mainField->meshNative;
+        } else {
             using Fn = void (SoftwareVDPRenderer::*)(uint32, const VDP2Regs &);
             static constexpr auto fns = [] {
                 std::array<std::array<std::array<Fn, 2>, 2>, 4> arr{};
                 util::constexpr_for<4>([&](auto cm) {
                     constexpr uint32 mode = cm() <= 2 ? cm() : 2;
-                    arr[cm()][0][0] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, false, false, false>;
-                    arr[cm()][0][1] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, false, false, true>;
-                    arr[cm()][1][0] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, true, false, false>;
-                    arr[cm()][1][1] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, true, false, true>;
+                    arr[cm()][0][0] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, false, altField, false>;
+                    arr[cm()][0][1] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, false, altField, true>;
+                    arr[cm()][1][0] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, true, altField, false>;
+                    arr[cm()][1][1] = &SoftwareVDPRenderer::VDP2DrawSpriteLayer<mode, true, altField, true>;
                 });
                 return arr;
             }();
@@ -758,68 +881,107 @@ bool SoftwareVDPRenderer::Upscaler::VDP2Line(uint32 y) {
                              from.colorCalcRatio[x], from.shadowOrWindow[x], from.specialType[x]};
                 }
             };
-            copy(r.m_layerOutputs[0][LYR_Sprite], attrs, line.spriteNative);
+            copy(r.m_layerOutputs[altField][LYR_Sprite], attrs, line.spriteNative);
             if (line.transparentMeshes) {
-                copy(r.m_meshLayerOutput[0], r.m_meshLayerAttrs[0], line.meshNative);
+                copy(r.m_meshLayerOutput[altField], r.m_meshLayerAttrs[altField], line.meshNative);
             }
         }
-        r.VDP2CalcWindows<false, false>(y, regs2);
-        std::copy_n(r.m_colorCalcWindow[0].begin(), width, line.colorCalcWindow.begin());
-        std::copy_n(r.m_rotParamsWindow[0].begin(), width, line.rotParamWindow.begin());
-        for (uint32 i = 0; i < 2; ++i) {
-            std::copy_n(r.m_bgWindows[0][i].begin(), width, line.rbgWindow[i].begin());
-        }
+    }
+    r.VDP2CalcWindows<true, altField>(y, regs2);
+    std::copy_n(r.m_colorCalcWindow[altField].begin(), width, line.colorCalcWindow.begin());
+    std::copy_n(r.m_rotParamsWindow[altField].begin(), width, line.rotParamWindow.begin());
+    for (uint32 i = 0; i < 2; ++i) {
+        std::copy_n(r.m_bgWindows[altField][i].begin(), width, line.rbgWindow[i].begin());
+    }
 
-        // The rotation backgrounds. Ymir's own where a mosaic makes them coarse anyway, or for their line colours
-        if (rotation) {
+    // The rotation backgrounds. Ymir's own where a mosaic makes them coarse anyway, or for their line colours
+    if (rotation) {
+        if (mainField) {
+            line.rotation = mainField->rotation;
+        } else {
             GatherRotation(line, 0);
             GatherRotation(line, 1);
         }
-        line.rbgScaled = {false, false};
-        const auto drawRotationBG = [&]<uint32 index>() {
-            if (!state2.layerEnabled[index + 1] || (index == 1 && !regs2.bgEnabled[5])) {
-                return;
-            }
-            const BGParams &bgParams = regs2.bgParams[index];
-            line.rbgScaled[index] = !bgParams.mosaicEnable;
-            if (bgParams.mosaicEnable || bgParams.lineColorScreenEnable) {
-                r.VDP2DrawRotationBG<index>(regs2, colorMode, false);
-                std::copy_n(r.m_rbgLineColors[index].begin(), width, line.rbgLineColors[index].begin());
-            }
-        };
-        drawRotationBG.template operator()<0>();
-        drawRotationBG.template operator()<1>();
-        if (!(regs2.bgEnabled[4] && regs2.bgEnabled[5])) {
-            r.VDP2DrawNormalBG<0, false>(regs2, colorMode, false);
-            r.VDP2DrawNormalBG<1, false>(regs2, colorMode, false);
-            r.VDP2DrawNormalBG<2, false>(regs2, colorMode, false);
-            r.VDP2DrawNormalBG<3, false>(regs2, colorMode, false);
+    }
+    line.rbgScaled = {false, false};
+    const auto drawRotationBG = [&]<uint32 index>() {
+        if (!state2.layerEnabled[index + 1] || (index == 1 && !regs2.bgEnabled[5])) {
+            return;
         }
-        for (uint32 i = 1; i < 6; ++i) {
-            if (line.layerEnabled[i] && !(i <= 2 && line.rbgScaled[i - 1])) {
-                const Pixels &from = r.m_layerOutputs[0][i].pixels;
-                std::copy_n(from.color.begin(), width, line.layers[i].color.begin());
-                std::copy_n(from.priority.begin(), width, line.layers[i].priority.begin());
-                std::copy_n(from.specialColorCalc.begin(), width, line.layers[i].specialColorCalc.begin());
-            }
+        const BGParams &bgParams = regs2.bgParams[index];
+        line.rbgScaled[index] = !bgParams.mosaicEnable;
+        if (bgParams.mosaicEnable || bgParams.lineColorScreenEnable) {
+            r.VDP2DrawRotationBG<index>(regs2, colorMode, altField);
+            std::copy_n(r.m_rbgLineColors[index].begin(), width >> line.rotShift, line.rbgLineColors[index].begin());
+        }
+    };
+    drawRotationBG.template operator()<0>();
+    drawRotationBG.template operator()<1>();
+    if (!(regs2.bgEnabled[4] && regs2.bgEnabled[5])) {
+        r.VDP2DrawNormalBG<0, true>(regs2, colorMode, altField);
+        r.VDP2DrawNormalBG<1, true>(regs2, colorMode, altField);
+        r.VDP2DrawNormalBG<2, true>(regs2, colorMode, altField);
+        r.VDP2DrawNormalBG<3, true>(regs2, colorMode, altField);
+    }
+    for (uint32 i = 1; i < 6; ++i) {
+        if (line.layerEnabled[i] && !(i <= 2 && line.rbgScaled[i - 1])) {
+            const Pixels &from = r.m_layerOutputs[altField][i].pixels;
+            std::copy_n(from.color.begin(), width, line.layers[i].color.begin());
+            std::copy_n(from.priority.begin(), width, line.layers[i].priority.begin());
+            std::copy_n(from.specialColorCalc.begin(), width, line.layers[i].specialColorCalc.begin());
         }
     }
+    FindRuns(line);
+}
 
-    ++m_lineCount;
-    // Without a VDP2 thread nothing says when what the lines read changes: composed at once
-    if (m_lineCount == kLinesAtOnce || !r.m_threadedVDP2Rendering) {
-        VDP2Flush();
+// Where a line repeats itself, its pixels are worked out once.
+void SoftwareVDPRenderer::Upscaler::FindRuns(Line &line) {
+    const uint32 width = line.width;
+    auto &same = line.flatSame;
+    std::fill_n(same.begin(), width, 1);
+    same[0] = 0;
+    const auto compare = [&](const auto &values) {
+        for (uint32 x = 1; x < width; ++x) {
+            same[x] &= values[x] == values[x - 1];
+        }
+    };
+    compare(line.spriteWindow);
+    compare(line.colorCalcWindow);
+    for (uint32 i = 1; i < 6; ++i) {
+        if (line.layerEnabled[i] && !(i <= 2 && line.rbgScaled[i - 1])) {
+            const Layer &layer = line.layers[i];
+            compare(layer.priority);
+            compare(layer.specialColorCalc);
+            for (uint32 x = 1; x < width; ++x) {
+                same[x] &= layer.color[x].u32 == layer.color[x - 1].u32;
+            }
+        }
     }
-    r.VDP2FinishLine(y);
-    return true;
+    for (uint32 i = 0; i < 2; ++i) {
+        if (line.layerEnabled[i + 1] && line.regs.bgParams[i].lineColorScreenEnable && (i == 0 || line.regs.bgEnabled[5])) {
+            const auto &colors = line.rbgLineColors[i];
+            for (uint32 x = 1; x < width; ++x) {
+                same[x] &= colors[x >> line.rotShift].u32 == colors[(x - 1) >> line.rotShift].u32;
+            }
+        }
+    }
 }
 
 void SoftwareVDPRenderer::Upscaler::VDP2Flush() {
     if (m_lineCount == 0) {
         return;
     }
-    m_vdp2Workers.Run(m_lineCount * scale, [&](uint32 unit, uint32 worker) {
-        Compose(*m_lines[unit / scale], unit % scale, *m_scratch[worker]);
+    m_vdp2Workers.Run(m_lineCount, [&](uint32 unit, uint32 worker) {
+        const Line &line = *m_lines[unit];
+        for (uint32 subline = 0; subline < m_scaleY; ++subline) {
+            if (subline > 0 && SameAsAbove(line, subline)) {
+                const size_t width = size_t(line.width) * m_scaleX;
+                uint32 *output = &m_frame[((line.y * m_fields + line.field) * m_scaleY + subline) * width];
+                std::copy_n(output - width, width, output);
+            } else {
+                Compose(line, subline, *m_scratch[worker]);
+            }
+        }
     });
     m_lineCount = 0;
 }
@@ -827,17 +989,50 @@ void SoftwareVDPRenderer::Upscaler::VDP2Flush() {
 // ---------------------------------------------------------------------------------------------------------------------
 // VDP2: drawing them, on any thread
 
-// VDP2DrawSpritePixel, for a pixel of a 16-bit framebuffer.
+// Where the framebuffer's pixels for one of the lines this is drawn as start (not a rotated framebuffer's). A row's own
+// lines are shared among those the VDP2's line is drawn as.
+size_t SoftwareVDPRenderer::Upscaler::SpriteRow(const Line &line, uint32 subline) const {
+    const FBFormat &format = m_format[line.fbIndex];
+    const uint32 part = (line.field * m_scaleY + subline) * format.scaleY / (m_fields * m_scaleY);
+    return (size_t(line.y % format.height) * format.scaleY + part) * format.Pitch();
+}
+
+// Whether nothing sets this one apart from the one drawn above it, of the same line of the VDP2's.
+bool SoftwareVDPRenderer::Upscaler::SameAsAbove(const Line &line, uint32 subline) const {
+    if (!line.regs.TVMD.DISP) {
+        return true;
+    }
+    if (line.rbgScaled[0] || line.rbgScaled[1]) {
+        return false;
+    }
+    if (!line.spriteScaled) {
+        return true;
+    }
+    if (line.tvmr.fbRotEnable) {
+        return false;
+    }
+    const size_t here = SpriteRow(line, subline), above = SpriteRow(line, subline - 1);
+    const size_t pitch = m_format[line.fbIndex].Pitch();
+    const auto same = [&](const Framebuffer &fb) { return std::equal(&fb[here], &fb[here] + pitch, &fb[above]); };
+    return here == above ||
+           (same(m_fb[line.fbIndex]) && (!line.transparentMeshes || same(m_meshFB[line.fbIndex])));
+}
+
+// VDP2DrawSpritePixel.
 template <uint32 colorMode>
 FORCE_INLINE SoftwareVDPRenderer::Upscaler::SpritePixel
-SoftwareVDPRenderer::Upscaler::DrawSpritePixel(const Line &line, uint16 raw, bool window) {
+SoftwareVDPRenderer::Upscaler::DrawSpritePixel(const Line &line, uint16 raw, bool window, bool mesh) {
     const SpriteParams &params = line.regs.spriteParams;
     SpritePixel out{};
     out.special = SpriteData::Special::Transparent;
     if (window) {
         return out;
     }
-    if (params.mixedFormat && bit::test<15>(raw)) {
+    if (line.tvmr.pixel8Bits) {
+        if (params.type < 8 && (!mesh || raw != 0)) {
+            raw |= 0xFF00;
+        }
+    } else if (params.mixedFormat && bit::test<15>(raw)) {
         if (params.type >= 8 ? bit::extract<0, 7>(raw) == 0
                              : params.type >= 2 && params.useSpriteWindow && bit::extract<0, 14>(raw) == 0) {
             return out;
@@ -866,48 +1061,59 @@ SoftwareVDPRenderer::Upscaler::DrawSpritePixel(const Line &line, uint16 raw, boo
 
 template <uint32 colorMode>
 void SoftwareVDPRenderer::Upscaler::DrawSprites(const Line &line, uint32 subline, Scratch &s) {
-    const uint32 width = line.width * scale;
+    const uint32 width = line.width * m_scaleX;
     const bool meshes = line.transparentMeshes;
     const uint16 *fb = m_fb[line.fbIndex].data(), *mesh = m_meshFB[line.fbIndex].data();
-    const size_t pitch = size_t(kFBWidth) * scale;
+    const FBFormat &format = m_format[line.fbIndex];
+    const size_t pitch = format.Pitch();
+    const auto read = [&](size_t at) { return fb[at] | (meshes ? uint32(mesh[at]) << 16 : 0); };
 
     // The framebuffer's pixels; kOutside: a rotated framebuffer's outside
     static constexpr uint32 kOutside = 0xFFFFFFFF;
     std::array<bool, kMaxWidth> outside;
     const bool rotated = line.tvmr.fbRotEnable;
     if (rotated) {
-        const sint32 n = static_cast<sint32>(scale), sub = static_cast<sint32>(subline);
-        const sint64 startX = line.spriteX * sint64(n) + line.spriteLineDX * sub;
-        const sint64 startY = line.spriteY * sint64(n) + line.spriteLineDY * sub;
+        const sint64 n = m_scaleX, sub = subline; // the framebuffer's scale both ways, too
+        const sint64 startX = line.spriteX * n + line.spriteLineDX * sub;
+        const sint64 startY = line.spriteY * n + line.spriteLineDY * sub;
         for (uint32 x = 0; x < width; ++x) {
             const sint64 fbX = (startX + sint64(line.spriteDX) * x) >> 10, fbY = (startY + sint64(line.spriteDY) * x) >> 10;
-            outside[x] = fbX < 0 || fbX >= sint64(pitch) || fbY < 0 || fbY >= sint64(kFBHeight) * n;
-            const size_t at = outside[x] ? 0 : size_t(fbY) * pitch + size_t(fbX);
-            s.spriteRaw[x] = outside[x] ? kOutside : fb[at] | (meshes ? uint32(mesh[at]) << 16 : 0);
+            outside[x] = fbX < 0 || fbX >= sint64(pitch) || fbY < 0 || fbY >= sint64(format.height) * n;
+            s.spriteRaw[x] = outside[x] ? kOutside : read(size_t(fbY) * pitch + size_t(fbX));
         }
     } else {
-        const size_t at = size_t((line.y % kFBHeight) * scale + subline) * pitch;
-        for (uint32 x = 0; x < width; ++x) {
-            s.spriteRaw[x] = fb[at + x] | (meshes ? uint32(mesh[at + x]) << 16 : 0);
+        const size_t at = SpriteRow(line, subline);
+        // A 16-bit framebuffer's pixels are two wide in the high-resolution modes; every other one of an 8-bit
+        // framebuffer's is shown in the others
+        const uint32 from = format.scaleX * (format.pixel8Bits && !line.rotShift ? 2 : 1);
+        const uint32 to = m_scaleX * (!format.pixel8Bits && line.rotShift ? 2 : 1);
+        if (from == to) {
+            for (uint32 x = 0; x < width; ++x) {
+                s.spriteRaw[x] = read(at + x);
+            }
+        } else {
+            for (uint32 x = 0; x < width; ++x) {
+                s.spriteRaw[x] = read(at + x * from / to);
+            }
         }
     }
 
-    for (uint32 nx = 0, x = 0; nx < line.width; ++nx) {
+    for (uint32 nx = 0, x = 0, at = 0; nx < line.width; ++nx) {
         const bool window = line.spriteWindow[nx];
-        for (uint32 i = 0; i < scale; ++i, ++x) {
+        for (uint32 i = 0; i < m_scaleX; ++i, ++x) {
             const uint32 raw = s.spriteRaw[x];
-            s.same[x] = i > 0 && raw == s.spriteRaw[x - 1] && (!rotated || outside[x] == outside[x - 1]);
-            if (s.same[x]) {
-                s.sprite[x] = s.sprite[x - 1];
-                if (meshes) {
-                    s.mesh[x] = s.mesh[x - 1];
-                }
+            const bool same = (i > 0 || line.flatSame[nx]) && raw == s.spriteRaw[x - 1] &&
+                              (!rotated || outside[x] == outside[x - 1]);
+            s.same[x] = same;
+            at = same ? at : x;
+            s.spriteAt[x] = static_cast<uint16>(at);
+            if (same) {
                 continue;
             }
             const bool none = window || (rotated && outside[x]);
-            s.sprite[x] = DrawSpritePixel<colorMode>(line, static_cast<uint16>(raw), none);
+            s.sprite[x] = DrawSpritePixel<colorMode>(line, static_cast<uint16>(raw), none, false);
             if (meshes) {
-                s.mesh[x] = DrawSpritePixel<colorMode>(line, static_cast<uint16>(raw >> 16), none);
+                s.mesh[x] = DrawSpritePixel<colorMode>(line, static_cast<uint16>(raw >> 16), none, true);
             }
         }
     }
@@ -965,7 +1171,9 @@ void SoftwareVDPRenderer::Upscaler::DrawRotationBGPixels(const Line &line, uint3
         fetcher.charDataAddress = 0xFFFFFFFF;
     }
     VRAMFetcher repeatFetcher = fetchers[0];
-    const sint32 n = static_cast<sint32>(scale), sub = static_cast<sint32>(subline);
+    // Our pixels in one of the rotation's, and our lines in one of the VDP2's
+    const sint32 nX = static_cast<sint32>(m_scaleX << line.rotShift), nY = static_cast<sint32>(m_fields * m_scaleY);
+    const sint32 sub = static_cast<sint32>(line.field * m_scaleY + subline);
 
     // Coordinates further apart than this between two of the Saturn's pixels don't belong to one surface (the edge of a
     // floor, a table of unrelated lines): not mixed
@@ -973,16 +1181,21 @@ void SoftwareVDPRenderer::Upscaler::DrawRotationBGPixels(const Line &line, uint3
     const auto near = [](CoordS32 a, CoordS32 b) {
         return std::abs(sint64(a.x()) - b.x()) <= kFar && std::abs(sint64(a.y()) - b.y()) <= kFar;
     };
-    const auto mix = [n](CoordS32 a, CoordS32 b, sint32 i) {
-        return CoordS32{a.x() + (b.x() - a.x()) * i / n, a.y() + (b.y() - a.y()) * i / n};
+    // a to b, i parts of n: the division by a multiplication, to the nearest
+    const auto mix = [](CoordS32 a, CoordS32 b, sint32 i, sint64 part) {
+        const auto one = [&](sint32 from, sint32 to) {
+            return from + static_cast<sint32>(((to - from) * i * part + (1 << 23)) >> 24);
+        };
+        return CoordS32{one(a.x(), b.x()), one(a.y(), b.y())};
     };
+    const sint64 partX = (1 << 24) / nX, partY = (1 << 24) / nY;
     // The coordinates at one of the Saturn's pixels, `subline` of the way to the next line
     const auto at = [&](const Rotation &rot, uint32 x) {
         const CoordS32 here = rot.coords[0][x], below = rot.coords[1][x];
-        return sub > 0 && !rot.transparent[1][x] && near(here, below) ? mix(here, below, sub) : here;
+        return sub > 0 && !rot.transparent[1][x] && near(here, below) ? mix(here, below, sub, partY) : here;
     };
 
-    for (uint32 nx = 0, x = 0; nx < line.width; ++nx, x += scale) {
+    for (uint32 nx = 0, x = 0; nx < line.width >> line.rotShift; ++nx, x += nX) {
         RotParamSelector sel = RotParamB;
         if (bgIndex == 0) {
             using enum RotationParamMode;
@@ -997,10 +1210,15 @@ void SoftwareVDPRenderer::Upscaler::DrawRotationBGPixels(const Line &line, uint3
         }
         const RotationParams &params = regs2.rotParams[sel];
         const Rotation &rot = line.rotation[sel];
-        if (window[nx] || rot.transparent[0][nx]) {
-            for (uint32 i = 0; i < scale; ++i) {
-                out[x + i] = Pixel{};
-                s.same[x + i] = s.same[x + i] && i > 0;
+        const auto put = [&](uint32 at, const Pixel &pixel) {
+            out[at] = pixel;
+            s.same[at] = s.same[at] && at > 0 && pixel.color.u32 == out[at - 1].color.u32 &&
+                         pixel.priority == out[at - 1].priority &&
+                         pixel.specialColorCalc == out[at - 1].specialColorCalc;
+        };
+        if (rot.transparent[0][nx]) {
+            for (sint32 i = 0; i < nX; ++i) {
+                put(x + i, Pixel{});
             }
             continue;
         }
@@ -1012,33 +1230,39 @@ void SoftwareVDPRenderer::Upscaler::DrawRotationBGPixels(const Line &line, uint3
         const CoordS32 left = at(rot, nx), right = at(rot, nx + 1);
         const bool smooth = !rot.transparent[0][nx + 1] && near(left, right);
         CoordU32 last{};
-        for (uint32 i = 0; i < scale; ++i) {
-            const CoordS32 coord = smooth ? mix(left, right, static_cast<sint32>(i)) : left;
+        bool drawn = false; // the pixel before is `last`'s
+        for (sint32 i = 0; i < nX; ++i) {
+            if (window[(x + i) / m_scaleX]) {
+                put(x + i, Pixel{});
+                drawn = false;
+                continue;
+            }
+            const CoordS32 coord = smooth ? mix(left, right, i, partX) : left;
             const CoordU32 scroll{static_cast<uint32>(coord.x() >> 10), static_cast<uint32>(coord.y() >> 10)};
-            if (i > 0 && scroll.x() == last.x() && scroll.y() == last.y()) {
+            if (drawn && scroll.x() == last.x() && scroll.y() == last.y()) {
                 out[x + i] = out[x + i - 1];
                 continue;
             }
-            s.same[x + i] = false;
             last = scroll;
+            drawn = true;
             if ((scroll.x() < maxX && scroll.y() < maxY) || repeat) {
                 if constexpr (bitmap) {
-                    out[x + i] = r.VDP2FetchBitmapPixel<colorFormat, colorMode>(bgParams, regs2, fetchers[sel],
-                                                                               params.bitmapBaseAddress, scroll);
+                    put(x + i, r.VDP2FetchBitmapPixel<colorFormat, colorMode>(bgParams, regs2, fetchers[sel],
+                                                                              params.bitmapBaseAddress, scroll));
                 } else {
-                    out[x + i] = r.VDP2FetchScrollBGPixel<true, charMode, fourCellChar, colorFormat, colorMode>(
-                        bgParams, regs2, line.rbgPages[sel][bgIndex], params.pageShiftH, params.pageShiftV, scroll,
-                        fetchers[sel]);
+                    put(x + i, r.VDP2FetchScrollBGPixel<true, charMode, fourCellChar, colorFormat, colorMode>(
+                                   bgParams, regs2, line.rbgPages[sel][bgIndex], params.pageShiftH, params.pageShiftV,
+                                   scroll, fetchers[sel]));
                 }
             } else if (!bitmap && params.screenOverProcess == ScreenOverProcess::RepeatChar) {
                 static constexpr bool largePalette = colorFormat != ColorFormat::Palette16;
                 static constexpr bool extChar = charMode == CharacterMode::OneWordExtended;
                 repeatFetcher.currChar = r.VDP2ExtractOneWordCharacter<fourCellChar, largePalette, extChar>(
                     bgParams, params.screenOverPatternName);
-                out[x + i] = r.VDP2FetchCharacterPixel<colorFormat, colorMode>(
-                    bgParams, regs2, repeatFetcher, CoordU32{scroll.x() & 7, scroll.y() & 7}, 0);
+                put(x + i, r.VDP2FetchCharacterPixel<colorFormat, colorMode>(
+                               bgParams, regs2, repeatFetcher, CoordU32{scroll.x() & 7, scroll.y() & 7}, 0));
             } else {
-                out[x + i] = Pixel{};
+                put(x + i, Pixel{});
             }
         }
     }
@@ -1047,8 +1271,8 @@ void SoftwareVDPRenderer::Upscaler::DrawRotationBGPixels(const Line &line, uint3
 // VDP2ComposeLine, a pixel at a time. Where a pixel is made of the same as the one before, so is the result.
 void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Scratch &s) {
     const VDP2Regs &regs2 = line.regs;
-    const uint32 width = line.width * scale;
-    uint32 *output = &m_frame[size_t(line.y * scale + subline) * width];
+    const uint32 width = line.width * m_scaleX;
+    uint32 *output = &m_frame[size_t((line.y * m_fields + line.field) * m_scaleY + subline) * width];
     if (!regs2.TVMD.DISP) {
         std::fill_n(output, width, 0xFF000000 | (regs2.borderColorModeLatch ? line.lineBack.backColor.u32 : 0));
         return;
@@ -1064,9 +1288,12 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
         }
     } else {
         for (uint32 nx = 0, x = 0; nx < line.width; ++nx) {
-            for (uint32 i = 0; i < scale; ++i, ++x) {
-                s.sprite[x] = line.spriteNative[nx];
-                s.mesh[x] = line.meshNative[nx];
+            for (uint32 i = 0; i < m_scaleX; ++i, ++x) {
+                if (i == 0) {
+                    s.sprite[x] = line.spriteNative[nx];
+                    s.mesh[x] = line.meshNative[nx];
+                }
+                s.spriteAt[x] = static_cast<uint16>(x - i);
                 s.same[x] = i > 0;
             }
         }
@@ -1076,6 +1303,16 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
             DrawRotationBG(line, subline, i, s);
         }
     }
+
+    // --- Where each run of the same pixels starts. Colour gradation looks at the pixels beside each: all of them, then.
+    const bool gradationOn = regs2.TVMD.HRESOn < 2 && regs2.vramControl.colorRAMMode == 0 &&
+                             regs2.colorCalcParams.colorGradEnable;
+    uint32 runs = 0;
+    for (uint32 x = 0; x < width; ++x) {
+        s.starts[runs] = static_cast<uint16>(x);
+        runs += !s.same[x] || gradationOn;
+    }
+    s.starts[runs] = static_cast<uint16>(width);
 
     // --- What holds for the whole line
     const auto &calc = regs2.colorCalcParams;
@@ -1116,7 +1353,7 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
     };
     const auto calcEnabled = [&](uint32 layer, uint32 x) {
         if (layer == LYR_Sprite) {
-            const SpritePixel &sprite = s.sprite[x];
+            const SpritePixel &sprite = s.sprite[s.spriteAt[x]];
             return spriteParams.colorCalcEnable && !(restricted && sprite.specialColorCalc) &&
                    spriteCondition(sprite.priority, sprite.color.msb);
         }
@@ -1129,7 +1366,7 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
         if (layer == LYR_Back) {
             return backColor;
         } else if (layer == LYR_Sprite) {
-            return s.sprite[x].color;
+            return s.sprite[s.spriteAt[x]].color;
         } else if (isScaledRBG(layer)) {
             return s.rbg[layer - LYR_RBG0][x].color;
         }
@@ -1157,9 +1394,9 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
 
     // --- The three topmost layers of each pixel: (priority << 3) | (7 - layer), the highest first
     static constexpr uint8 kBackKey = LYR_Back ^ 7;
-    for (uint32 nx = 0, x = 0; nx < line.width; ++nx) {
-        // the flat backgrounds are the same for the whole block
-        std::array<uint8, 3> base{kBackKey, kBackKey, kBackKey};
+    std::array<uint8, 3> base{};
+    for (uint32 run = 0, baseOf = 0xFFFFFFFF; run < runs; ++run) {
+        const uint32 x = s.starts[run], nx = x / m_scaleX;
         const auto push = [](std::array<uint8, 3> &stack, uint8 key) {
             if (key > stack[0]) {
                 stack = {key, stack[0], stack[1]};
@@ -1169,28 +1406,26 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
                 stack[2] = key;
             }
         };
-        for (uint32 layer = LYR_RBG0; layer <= LYR_NBG3; ++layer) {
-            if (line.layerEnabled[layer] && !isScaledRBG(layer) && line.layers[layer].priority[nx] != 0) {
-                push(base, (line.layers[layer].priority[nx] << 3) | (layer ^ 7));
-            }
-        }
-        for (uint32 i = 0; i < scale; ++i, ++x) {
-            if (s.same[x]) {
-                s.stack[x] = s.stack[x - 1];
-                continue;
-            }
-            auto stack = base;
-            for (uint32 k = 0; k < 2; ++k) {
-                if (line.rbgScaled[k] && line.layerEnabled[k + 1] && s.rbg[k][x].priority != 0) {
-                    push(stack, (s.rbg[k][x].priority << 3) | ((k + LYR_RBG0) ^ 7));
+        if (nx != baseOf) { // the flat backgrounds are the same for the whole block
+            baseOf = nx;
+            base = {kBackKey, kBackKey, kBackKey};
+            for (uint32 layer = LYR_RBG0; layer <= LYR_NBG3; ++layer) {
+                if (line.layerEnabled[layer] && !isScaledRBG(layer) && line.layers[layer].priority[nx] != 0) {
+                    push(base, (line.layers[layer].priority[nx] << 3) | (layer ^ 7));
                 }
             }
-            const SpritePixel &sprite = s.sprite[x];
-            if (line.layerEnabled[LYR_Sprite] && sprite.priority != 0 && sprite.special == SpriteData::Special::Normal) {
-                push(stack, (sprite.priority << 3) | (LYR_Sprite ^ 7));
-            }
-            s.stack[x] = stack;
         }
+        auto stack = base;
+        for (uint32 k = 0; k < 2; ++k) {
+            if (line.rbgScaled[k] && line.layerEnabled[k + 1] && s.rbg[k][x].priority != 0) {
+                push(stack, (s.rbg[k][x].priority << 3) | ((k + LYR_RBG0) ^ 7));
+            }
+        }
+        const SpritePixel &sprite = s.sprite[s.spriteAt[x]];
+        if (line.layerEnabled[LYR_Sprite] && sprite.priority != 0 && sprite.special == SpriteData::Special::Normal) {
+            push(stack, (sprite.priority << 3) | (LYR_Sprite ^ 7));
+        }
+        s.stack[x] = stack;
     }
     const auto layerAt = [&](uint32 x, uint32 i) -> uint32 { return ~s.stack[x][i] & 7u; };
 
@@ -1206,108 +1441,104 @@ void SoftwareVDPRenderer::Upscaler::Compose(const Line &line, uint32 subline, Sc
     }
 
     // --- The pixels
-    for (uint32 nx = 0, x = 0; nx < line.width; ++nx) {
-        for (uint32 i = 0; i < scale; ++i, ++x) {
-            if (s.same[x] && !gradation) {
-                output[x] = output[x - 1];
-                continue;
-            }
-            const uint32 layer0 = layerAt(x, 0), layer1 = layerAt(x, 1);
-            const uint8 priority0 = s.stack[x][0] >> 3;
-            const SpritePixel &sprite = s.sprite[x];
-            const Color888 color0 = color(layer0, x, nx);
-            Color888 result = color0;
+    for (uint32 run = 0; run < runs; ++run) {
+        const uint32 x = s.starts[run], nx = x / m_scaleX;
+        const uint32 layer0 = layerAt(x, 0), layer1 = layerAt(x, 1);
+        const uint8 priority0 = s.stack[x][0] >> 3;
+        const SpritePixel &sprite = s.sprite[s.spriteAt[x]];
+        const SpritePixel &mesh = s.mesh[s.spriteAt[x]];
+        const Color888 color0 = color(layer0, x, nx);
+        Color888 result = color0;
 
-            // Where the transparent mesh layer goes: over the first layer it isn't beneath
-            uint32 meshOver = 0xFF;
-            if (meshes && line.layerEnabled[LYR_Sprite] && s.mesh[x].priority != 0 &&
-                s.mesh[x].special == SpriteData::Special::Normal) {
-                for (uint32 k = 0; k < 3; ++k) {
-                    if (s.mesh[x].priority >= (s.stack[x][k] >> 3)) {
-                        meshOver = k;
-                        break;
-                    }
+        // Where the transparent mesh layer goes: over the first layer it isn't beneath
+        uint32 meshOver = 0xFF;
+        if (meshes && line.layerEnabled[LYR_Sprite] && mesh.priority != 0 &&
+            mesh.special == SpriteData::Special::Normal) {
+            for (uint32 k = 0; k < 3; ++k) {
+                if (mesh.priority >= (s.stack[x][k] >> 3)) {
+                    meshOver = k;
+                    break;
                 }
             }
-
-            bool calculate = !line.colorCalcWindow[nx] && calcEnabled(layer0, x);
-            if (calculate && layer0 != LYR_Sprite && layer0 != LYR_Back) {
-                calculate = isScaledRBG(layer0) ? s.rbg[layer0 - LYR_RBG0][x].specialColorCalc
-                                                : line.layers[layer0].specialColorCalc[nx];
-            }
-            if (calculate) {
-                Color888 color1 = color(layer1, x, nx);
-                uint32 ratioLayer1 = layer1;
-                const bool lineColor = layerLineColor[layer0];
-                Color888 lineColorValue = line.lineBack.lineColor;
-                if (layer0 == LYR_RBG0 || (layer0 == LYR_NBG0_RBG1 && regs2.bgEnabled[5])) {
-                    lineColorValue = line.rbgLineColors[layer0 - LYR_RBG0][nx];
-                }
-                if (gradation) {
-                    if (gradLayer <= LYR_NBG3 && s.gradationMask[x]) {
-                        ratioLayer1 = gradLayer;
-                        color1 = color(gradLayer, x, nx);
-                        if (nx == 1) {
-                            color1 = AverageRGB888(color(gradLayer, x - scale, nx - 1), color1);
-                        } else if (nx >= 2 && s.gradationMask[x - 2 * scale]) {
-                            color1 = AverageRGB888(AverageRGB888(color(gradLayer, x - 2 * scale, nx - 2),
-                                                                 color(gradLayer, x - scale, nx - 1)),
-                                                   color1);
-                        }
-                    }
-                } else if (extended) {
-                    if (calcEnabled(layer1, x)) {
-                        const uint32 layer2 = layerAt(x, 2);
-                        Color888 color2 = color(layer2, x, nx);
-                        if (meshOver == 2) {
-                            color2 = AverageRGB888(color2, s.mesh[x].color);
-                        }
-                        color1 = AverageRGB888(color1, color2);
-                    }
-                    if (lineColor) {
-                        color1 = regs2.lineScreenParams.colorCalcEnable ? AverageRGB888(color1, lineColorValue)
-                                                                        : lineColorValue;
-                    }
-                } else if (lineColor) {
-                    color1 = lineColorValue;
-                }
-                if (meshOver == 1) {
-                    color1 = AverageRGB888(color1, s.mesh[x].color);
-                }
-                uint32 ratio;
-                if (calc.useSecondScreenRatio && lineColor) {
-                    ratio = regs2.lineScreenParams.colorCalcRatio;
-                } else {
-                    const uint32 layer = calc.useSecondScreenRatio ? ratioLayer1 : layer0;
-                    ratio = layer == LYR_Sprite ? sprite.colorCalcRatio : layerRatio[layer];
-                }
-                result = blend(color0, color1, ratio);
-            }
-
-            // Shadow: the sprite layer's, when it isn't beneath the topmost layer
-            if (sprite.priority >= priority0) {
-                const bool msbShadow = !spriteParams.useSpriteWindow && sprite.shadowOrWindow;
-                if (sprite.special == SpriteData::Special::Shadow || msbShadow) {
-                    if (layer0 == LYR_Sprite ? sprite.shadowOrWindow : layerShadow[layer0]) {
-                        result.u32 = (result.u32 >> 1) & 0x7F7F7F;
-                    }
-                }
-            }
-            if (layerOffset[layer0]) {
-                result = offset(result, layer0);
-            }
-            if (meshOver == 0) {
-                Color888 meshColor = s.mesh[x].color;
-                if (spriteParams.colorCalcEnable && spriteCondition(s.mesh[x].priority, sprite.color.msb)) {
-                    meshColor = blend(meshColor, result, s.mesh[x].colorCalcRatio);
-                }
-                if (layerOffset[LYR_Sprite]) {
-                    meshColor = offset(meshColor, LYR_Sprite);
-                }
-                result = AverageRGB888(result, meshColor);
-            }
-            output[x] = result.u32 | 0xFF000000;
         }
+
+        bool calculate = !line.colorCalcWindow[nx] && calcEnabled(layer0, x);
+        if (calculate && layer0 != LYR_Sprite && layer0 != LYR_Back) {
+            calculate = isScaledRBG(layer0) ? s.rbg[layer0 - LYR_RBG0][x].specialColorCalc
+                                            : line.layers[layer0].specialColorCalc[nx];
+        }
+        if (calculate) {
+            Color888 color1 = color(layer1, x, nx);
+            uint32 ratioLayer1 = layer1;
+            const bool lineColor = layerLineColor[layer0];
+            Color888 lineColorValue = line.lineBack.lineColor;
+            if (layer0 == LYR_RBG0 || (layer0 == LYR_NBG0_RBG1 && regs2.bgEnabled[5])) {
+                lineColorValue = line.rbgLineColors[layer0 - LYR_RBG0][nx >> line.rotShift];
+            }
+            if (gradation) {
+                if (gradLayer <= LYR_NBG3 && s.gradationMask[x]) {
+                    ratioLayer1 = gradLayer;
+                    color1 = color(gradLayer, x, nx);
+                    if (nx == 1) {
+                        color1 = AverageRGB888(color(gradLayer, x - m_scaleX, nx - 1), color1);
+                    } else if (nx >= 2 && s.gradationMask[x - 2 * m_scaleX]) {
+                        color1 = AverageRGB888(AverageRGB888(color(gradLayer, x - 2 * m_scaleX, nx - 2),
+                                                             color(gradLayer, x - m_scaleX, nx - 1)),
+                                               color1);
+                    }
+                }
+            } else if (extended) {
+                if (calcEnabled(layer1, x)) {
+                    const uint32 layer2 = layerAt(x, 2);
+                    Color888 color2 = color(layer2, x, nx);
+                    if (meshOver == 2) {
+                        color2 = AverageRGB888(color2, mesh.color);
+                    }
+                    color1 = AverageRGB888(color1, color2);
+                }
+                if (lineColor) {
+                    color1 = regs2.lineScreenParams.colorCalcEnable ? AverageRGB888(color1, lineColorValue)
+                                                                    : lineColorValue;
+                }
+            } else if (lineColor) {
+                color1 = lineColorValue;
+            }
+            if (meshOver == 1) {
+                color1 = AverageRGB888(color1, mesh.color);
+            }
+            uint32 ratio;
+            if (calc.useSecondScreenRatio && lineColor) {
+                ratio = regs2.lineScreenParams.colorCalcRatio;
+            } else {
+                const uint32 layer = calc.useSecondScreenRatio ? ratioLayer1 : layer0;
+                ratio = layer == LYR_Sprite ? sprite.colorCalcRatio : layerRatio[layer];
+            }
+            result = blend(color0, color1, ratio);
+        }
+
+        // Shadow: the sprite layer's, when it isn't beneath the topmost layer
+        if (sprite.priority >= priority0) {
+            const bool msbShadow = !spriteParams.useSpriteWindow && sprite.shadowOrWindow;
+            if (sprite.special == SpriteData::Special::Shadow || msbShadow) {
+                if (layer0 == LYR_Sprite ? sprite.shadowOrWindow : layerShadow[layer0]) {
+                    result.u32 = (result.u32 >> 1) & 0x7F7F7F;
+                }
+            }
+        }
+        if (layerOffset[layer0]) {
+            result = offset(result, layer0);
+        }
+        if (meshOver == 0) {
+            Color888 meshColor = mesh.color;
+            if (spriteParams.colorCalcEnable && spriteCondition(mesh.priority, sprite.color.msb)) {
+                meshColor = blend(meshColor, result, mesh.colorCalcRatio);
+            }
+            if (layerOffset[LYR_Sprite]) {
+                meshColor = offset(meshColor, LYR_Sprite);
+            }
+            result = AverageRGB888(result, meshColor);
+        }
+        std::fill(output + x, output + s.starts[run + 1], result.u32 | 0xFF000000);
     }
 }
 

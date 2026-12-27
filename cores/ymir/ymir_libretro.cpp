@@ -35,6 +35,7 @@
 
 #include <libretro.h>
 
+#include "auto_resolution.hpp"
 #include "ymir_bup.h"
 
 #include <ymir/core/hash.hpp>
@@ -59,6 +60,7 @@
 #include <array>
 #include <cstdarg>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -72,6 +74,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -349,7 +352,8 @@ const struct retro_variable kOptions[] = {
     {"ymir_cd_speed", "CD read speed; 2|4|8|16"},
     {"ymir_cartridge", "Cartridge; auto|none|dram8|dram32"},
     {"ymir_sh2_cache", "SH-2 cache emulation; off|on"},
-    {"ymir_internal_resolution", "Internal resolution; 1x|2x|3x|4x"},
+    {"ymir_internal_resolution", "Internal resolution; auto|1x|2x|3x|4x"},
+    {"ymir_run_ahead", "Frames the frontend runs ahead, in each frame's time; 0|1|2|3|4|5|6|7|8|9|10"},
     {"ymir_deinterlace", "Deinterlace; auto|off|on"},
     {"ymir_transparent_meshes", "Transparent meshes; off|on"},
     {"ymir_audio_interpolation", "Sound interpolation; linear|nearest"},
@@ -378,6 +382,12 @@ std::string Option(const char *key) {
 bool crosshair = true; // the Virtua Gun's crosshair drawn where it aims
 // Deinterlace's Auto: on while the game shows a high-resolution interlaced (double-density) picture, off otherwise
 bool interlaced = false;
+// Internal resolution's Auto, while it is chosen; the resolution in use, by it or by the setting; and the frames run in
+// each frame's time (run-ahead runs several)
+auto_resolution::Controller auto_scale;
+bool auto_scale_on = false;
+int resolution_scale = 1;
+int runs_per_frame = 1;
 
 // The internal resolution (cores/ymir/upscale, which tools/build-ymir.sh adds to Ymir): 0 is Ymir's own rendering.
 // A Ymir without it stays at the Saturn's.
@@ -388,8 +398,20 @@ void SetResolutionScale(E &enhancements, int scale) {
     }
 }
 
+// The resolution and the deinterlacing, which is only for Ymir's own rendering: the higher resolutions draw both fields
+// of every frame by themselves, and drawing them for Ymir's too would only take time.
+void SetPictureEnhancements(ymir::vdp::config::Enhancements &enhancements) {
+    const std::string setting = Option("ymir_deinterlace");
+    enhancements.deinterlace = resolution_scale <= 1 && (setting == "on" || (setting == "auto" && interlaced));
+    SetResolutionScale(enhancements, resolution_scale);
+}
+
 void ApplyLiveOptions() {
     using namespace ymir::core::config;
+    const std::string resolution = Option("ymir_internal_resolution");
+    auto_scale_on = resolution == "auto";
+    resolution_scale = auto_scale_on ? auto_scale.Scale() : std::clamp(std::atoi(resolution.c_str()), 1, 4);
+    runs_per_frame = 1 + std::clamp(std::atoi(Option("ymir_run_ahead").c_str()), 0, 10);
     crosshair = Option("ymir_crosshair") != "off";
     const int speed = std::atoi(Option("ymir_cd_speed").c_str());
     saturn->configuration.cdblock.readSpeedFactor = uint8(std::clamp(speed, 2, 200));
@@ -397,10 +419,34 @@ void ApplyLiveOptions() {
                                                     ? audio::SampleInterpolationMode::NearestNeighbor
                                                     : audio::SampleInterpolationMode::Linear;
     saturn->VDP.ModifyEnhancements([](ymir::vdp::config::Enhancements &enhancements) {
-        enhancements.deinterlace = Option("ymir_deinterlace") == "on" || (Option("ymir_deinterlace") == "auto" && interlaced);
         enhancements.transparentMeshes = Option("ymir_transparent_meshes") == "on";
-        SetResolutionScale(enhancements, std::atoi(Option("ymir_internal_resolution").c_str()));
+        SetPictureEnhancements(enhancements);
     });
+}
+
+// After a frame that took `ms`: Auto's resolution for the next. Every change is logged, with why.
+void FollowAutoResolution(double ms) {
+    using auto_resolution::Change;
+    const bool pal = saturn->GetVideoStandard() == ymir::core::config::sys::VideoStandard::PAL;
+    const double period = (pal ? 1000.0 / 50.0 : 1000.0 / 59.94) / runs_per_frame;
+    const auto &probe = saturn->VDP.GetProbe();
+    const auto resolution = probe.GetResolution();
+    const bool tall = probe.GetInterlaceMode() == ymir::vdp::InterlaceMode::DoubleDensity;
+    const Change change = auto_scale.Frame(ms, period);
+    auto_scale.SetPicture(resolution.width >= 640, tall);
+    const int scale = auto_scale.Scale();
+    if (scale == resolution_scale) {
+        return;
+    }
+    const int before = std::exchange(resolution_scale, scale);
+    saturn->VDP.ModifyEnhancements(SetPictureEnhancements);
+    Log(RETRO_LOG_INFO, "internal resolution (Automatic): %dx, from %dx, for a %ux%u picture: %s (%.1f ms a frame of %.1f)",
+        scale, before, unsigned(resolution.width), unsigned(resolution.height),
+        change == Change::Slow     ? "too slow"
+        : change == Change::Room   ? "there is room"
+        : change == Change::NoGain ? "lower was no faster"
+                                   : "another kind of picture",
+        auto_scale.Average(), period);
 }
 
 // What applies when a game (or the BIOS) starts: the region the Saturn says it is, and the SH-2s' caches.
@@ -1182,6 +1228,7 @@ RETRO_API void retro_unload_game(void) {
     tray_open = disc_chosen = false;
     game_loaded = false;
     interlaced = false;
+    auto_scale = {};
 }
 
 RETRO_API unsigned retro_get_region(void) {
@@ -1208,17 +1255,18 @@ RETRO_API void retro_run(void) {
             h = frame_height;
         }
         // The gun aims in the Saturn's pixels: a picture drawn at a higher internal resolution has several to each
-        const unsigned scale = w / std::max<unsigned>(saturn->VDP.GetProbe().GetResolution().width, 1);
-        if (scale > 1) {
-            w /= scale;
-            h /= scale;
-        }
+        // (not as many across as down in the high-resolution modes)
+        const auto native = saturn->VDP.GetProbe().GetResolution();
+        w /= std::max<unsigned>(w / std::max<unsigned>(native.width, 1), 1);
+        h /= std::max<unsigned>(h / std::max<unsigned>(native.height, 1), 1);
         ReadPort(0, w, h);
         ReadPort(1, w, h);
     }
 
     audio_samples.clear();
+    const auto run_start = std::chrono::steady_clock::now();
     saturn->RunFrame();
+    const std::chrono::duration<double, std::milli> run_time = std::chrono::steady_clock::now() - run_start;
     // Auto deinterlacing follows the picture's mode (single- or double-density interlace), changed at the end of a
     // frame and only when that mode does; every change is logged, whatever the setting, to see what a game does
     {
@@ -1228,8 +1276,7 @@ RETRO_API void retro_run(void) {
             interlaced = now;
             const std::string setting = Option("ymir_deinterlace");
             if (setting == "auto") {
-                saturn->VDP.ModifyEnhancements(
-                    [](ymir::vdp::config::Enhancements &enhancements) { enhancements.deinterlace = interlaced; });
+                saturn->VDP.ModifyEnhancements(SetPictureEnhancements);
             }
             Log(RETRO_LOG_INFO, "picture: %s (%ux%u); deinterlace %s%s",
                 mode == ymir::vdp::InterlaceMode::DoubleDensity   ? "double-density interlaced"
@@ -1238,6 +1285,9 @@ RETRO_API void retro_run(void) {
                 frame_width, frame_height, setting.c_str(),
                 setting == "auto" ? (interlaced ? ": on" : ": off") : "");
         }
+    }
+    if (auto_scale_on) {
+        FollowAutoResolution(run_time.count());
     }
 
     // The renderer may run on its own thread: take the frame and its size together.

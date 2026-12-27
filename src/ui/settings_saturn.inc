@@ -31,12 +31,12 @@ static const Row SATURN_EMULATION[] = {
 
 static const char *const SATURN_DEINTERLACE[] = {"Automatic", "Off", "On"};
 
-static const char *const SATURN_SCALES[] = {"Native", "2x", "3x", "4x"};
+static const char *const SATURN_SCALES[] = {"Automatic", "Native", "2x", "3x", "4x"};
 
 static const Row SATURN_VIDEO[] = {
-    {"Saturn video", "Internal resolution", "Draws the game at 2, 3 or 4 times the Saturn's resolution: polygons, their textures and the floors and skies in perspective come out sharper, with finer edges. Flat backgrounds and 2D sprites keep their own pixels. It uses more of the CPU the higher it is: lower it if a game slows down. Games in the Saturn's high-resolution modes (Virtua Fighter 2) stay as they are.",
-     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(saturn_scale), SATURN_SCALES, 4, 0, NULL},
-    {NULL, "Deinterlace", "Games in the Saturn's high-resolution interlaced modes (Virtua Fighter 2, menus, some sports games) shown whole in every frame, without flicker or combing; it uses more of the CPU. Automatic: on while a game shows such a picture, off otherwise. Off: the two fields woven, as a TV shows them. On: always ready.",
+    {"Saturn video", "Internal resolution", "Draws the game at up to 4 times the Saturn's resolution: polygons, their textures and the floors and skies in perspective come out sharper, with finer edges. Flat backgrounds and 2D sprites keep their own pixels. Automatic: the highest that keeps the game at full speed, changed as it plays. High-resolution games (Virtua Fighter 2) are drawn at twice their own, both fields in every frame.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(saturn_scale), SATURN_SCALES, 5, 0, NULL},
+    {NULL, "Deinterlace", "Games in the Saturn's high-resolution interlaced modes (Virtua Fighter 2, menus, some sports games) shown whole in every frame, without flicker or combing; it uses more of the CPU. Automatic: on while a game shows such a picture, off otherwise. Off: the two fields woven, as a TV shows them. On: always ready. Only for Internal resolution's Native: the higher ones always show them whole.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(saturn_deinterlace), SATURN_DEINTERLACE, 3, 0, NULL},
     {NULL, "Transparent meshes", "The Saturn drew see-through effects (shadows, flames, water) as a checkerboard that the TV's blur blended. On: real transparency instead.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(saturn_meshes), OFF_ON, 2, 0, NULL},

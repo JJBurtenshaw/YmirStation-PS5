@@ -403,8 +403,8 @@ static bool config_apply(Settings *s, const char *path)
             s->saturn_deinterlace = as_bool(value) ? 2 : 0;
         else if (strcmp(key, "saturn_deinterlacing") == 0)
             s->saturn_deinterlace = atoi(value) % 3;
-        else if (strcmp(key, "saturn_scale") == 0)
-            s->saturn_scale = (int)((unsigned)atoi(value) % 4);
+        else if (strcmp(key, "saturn_resolution") == 0) /* (saturn_scale: a beta's, from before Automatic) */
+            s->saturn_scale = (int)((unsigned)atoi(value) % 5);
         else if (strcmp(key, "saturn_meshes") == 0)
             s->saturn_meshes = as_bool(value);
         else if (strcmp(key, "saturn_audio_interp") == 0)
@@ -767,7 +767,7 @@ bool config_save(const Settings *s, const char *path)
     fprintf(f, "saturn_region=%d\nsaturn_cd_speed=%d\nsaturn_cart=%d\nsaturn_sh2_cache=%d\nsaturn_deinterlacing=%d\nsaturn_meshes=%d\nsaturn_audio_interp=%d\n",
             s->saturn_region, s->saturn_cd_speed, s->saturn_cart, s->saturn_sh2_cache, s->saturn_deinterlace,
             s->saturn_meshes, s->saturn_audio_interp);
-    fprintf(f, "saturn_scale=%d\n", s->saturn_scale);
+    fprintf(f, "saturn_resolution=%d\n", s->saturn_scale);
     fprintf(f, "saturn_controller1=%d\nsaturn_controller2=%d\nsaturn_bup_shared=%d\nsaturn_crosshair=%d\n", s->saturn_pad1,
             s->saturn_pad2, s->saturn_bup_shared, s->saturn_crosshair);
 #if defined(STATION_PCE)

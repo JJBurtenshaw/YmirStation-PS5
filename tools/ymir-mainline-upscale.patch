@@ -4,6 +4,7 @@ data_ops.hpp: memory read and written as different types goes through memcpy; wi
 write when the code around it was inlined.
 
 diff --git a/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp b/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
+diff --git a/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp b/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
 index 7bf5fa0f..b183eb81 100644
 --- a/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
 +++ b/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
@@ -124,7 +125,7 @@ index 66b55bd7..1ff46080 100644
  
  /// @brief Converts a decimal string into an integer.
 diff --git a/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp b/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
-index dcd2d323..7dfc7098 100644
+index dcd2d323..388ef835 100644
 --- a/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
 +++ b/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
 @@ -10,6 +10,8 @@
@@ -375,7 +376,28 @@ index dcd2d323..7dfc7098 100644
      const VDP2Regs &regs2 = VDP2GetRegs();
      if (!regs2.bgEnabled[5]) {
          VDP2InitNormalBG<0>(regs2);
-@@ -5440,6 +5523,8 @@ FORCE_INLINE static SpriteData::Special GetSpecialPattern(uint16 rawData) {
+@@ -2073,7 +2156,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2InitNormalBG(const VDP2Regs &regs2) {
+     NBGLayerState &bgState = state2.nbgLayerStates[index];
+     bgState.fracScrollX = 0;
+     bgState.fracScrollY = 0;
+-    if (!m_enhancements.deinterlace && regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity && regs2.TVSTAT.ODD) {
++    const bool bothFields = m_enhancements.deinterlace || (m_upscaler && m_upscaler->VDP2Larger());
++    if (!bothFields && regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity && regs2.TVSTAT.ODD) {
+         bgState.fracScrollY += bgParams.scrollIncV;
+     }
+ 
+@@ -2111,8 +2195,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2UpdateLineScreenScroll(uint32 y, cons
+     };
+ 
+     size_t count = 1;
+-    if (regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity &&
+-        (y > 0 || (!m_enhancements.deinterlace && regs2.TVSTAT.ODD))) {
++    const bool bothFields = m_enhancements.deinterlace || (m_upscaler && m_upscaler->VDP2Larger());
++    if (regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity && (y > 0 || (!bothFields && regs2.TVSTAT.ODD))) {
+         ++count;
+     }
+     for (size_t i = 0; i < count; ++i) {
+@@ -5440,6 +5524,8 @@ FORCE_INLINE static SpriteData::Special GetSpecialPattern(uint16 rawData) {
      }
  }
  
@@ -384,7 +406,7 @@ index dcd2d323..7dfc7098 100644
  template <bool applyMesh>
  FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const VDP2Regs &regs2, const VDP1RegTVMR &tvmr,
                                                                           const SpriteFB &fbram, uint32 fbramOffset) {
-@@ -5460,10 +5545,14 @@ FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const V
+@@ -5460,10 +5546,14 @@ FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const V
          rawData = util::ReadBE<uint16>(&fbram[fbramOffset & 0x3FFFE]);
      }
  
@@ -400,7 +422,7 @@ index dcd2d323..7dfc7098 100644
      case 0x0:
          data.colorData = bit::extract<0, 10>(rawData);
          data.colorCalcRatio = bit::extract<11, 13>(rawData);
-@@ -5589,3 +5678,5 @@ FORCE_INLINE uint32 SoftwareVDPRenderer::VDP2GetY(uint32 y, const VDP2Regs &regs
+@@ -5589,3 +5679,5 @@ FORCE_INLINE uint32 SoftwareVDPRenderer::VDP2GetY(uint32 y, const VDP2Regs &regs
  }
  
  } // namespace ymir::vdp

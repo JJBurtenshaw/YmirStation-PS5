@@ -14,8 +14,13 @@
 //         backgrounds as they are. Priorities, colour calculation, shadows and windows then follow Ymir's VDP2ComposeLine
 //         for each pixel. Lines are gathered with the registers they were drawn with and composed on several threads.
 //
-// Only for the pictures that gain from it: progressive, up to 352 pixels wide, sprites in 16-bit framebuffers. Any other
-// (the high-resolution and interlaced modes) is shown as Ymir draws it.
+// The high-resolution modes have twice the pixels already (704 wide, or 448 lines interlaced): there, that direction is
+// drawn twice as large whatever the scale, so 704x448 becomes 1408x896, the size of a 352x224 picture at 4x.
+//
+// Interlaced pictures come out whole, both fields in every frame. The game sends every shape in each field, with its
+// place in the full picture, so the larger framebuffer takes all its lines, and the VDP2's are drawn for both fields.
+//
+// The exclusive monitor and HDTV modes, which no game uses, are shown as Ymir draws them.
 
 #pragma once
 
@@ -58,8 +63,9 @@ private:
 
 struct SoftwareVDPRenderer::Upscaler {
     static constexpr uint32 kMaxScale = 4;
-    static constexpr uint32 kFBWidth = 512, kFBHeight = 256; // the 16-bit framebuffer
+    static constexpr uint32 kMaxHiResScale = 2; // where the Saturn's pixels are half as large
     static constexpr uint32 kMaxWidth = kMaxNormalResH * kMaxScale;
+    static_assert(kMaxResH * kMaxHiResScale <= kMaxWidth && kMaxResV * kMaxHiResScale <= kMaxNormalResV * kMaxScale);
 
     Upscaler(SoftwareVDPRenderer &renderer, uint32 scale);
 
@@ -84,6 +90,9 @@ struct SoftwareVDPRenderer::Upscaler {
 
     // Whether this frame is drawn larger: decided when it begins, and again when the resolution changes.
     void VDP2Begin(bool clear);
+    bool VDP2Larger() const {
+        return m_frameWidth != 0;
+    }
     // Draws a line. False: this frame isn't drawn larger, and Ymir draws it.
     bool VDP2Line(uint32 y);
     // Composes the lines gathered so far: before anything they read changes, and at the end of the frame.
@@ -95,7 +104,28 @@ struct SoftwareVDPRenderer::Upscaler {
 private:
     SoftwareVDPRenderer &r;
 
+    uint32 HiResScale() const {
+        return std::min(scale, kMaxHiResScale);
+    }
+
     // --- VDP1
+
+    // A framebuffer: Ymir's pixels, and how many of ours each is. In double-density interlace a row of it is two lines
+    // of the picture, and the rows of ours that make it cover both.
+    struct FBFormat {
+        uint32 width = 0, height = 0;
+        uint32 scaleX = 1, scaleY = 1;
+        bool pixel8Bits = false;
+
+        bool operator==(const FBFormat &) const = default;
+        size_t Pitch() const {
+            return size_t(width) * scaleX;
+        }
+        // Whether the VDP1's framebuffer is laid out as this one, whatever the scales
+        bool Matches(const VDP1RegTVMR &tvmr) const {
+            return pixel8Bits == tvmr.pixel8Bits && width == tvmr.fbSizeH && height == tvmr.fbSizeV;
+        }
+    };
 
     struct Prim {
         std::array<sint32, 4> x, y; // A, B, C, D
@@ -112,19 +142,21 @@ private:
     // A decoded texel: the colour in the low 16 bits, kOpaque when it is drawn
     static constexpr uint32 kOpaque = 0x10000;
 
-    using Framebuffer = std::vector<uint16>;
+    using Framebuffer = std::vector<uint16>; // 8-bit pixels in 16 bits too
+    std::array<FBFormat, 2> m_format;    // [framebuffer index]
     std::array<Framebuffer, 2> m_fb;     // [framebuffer index]
     std::array<Framebuffer, 2> m_meshFB; // transparent meshes
     std::array<bool, 2> m_stale{true, true};
     std::vector<Prim> m_prims;
     std::vector<uint32> m_texels;
     uint64 m_pendingPixels = 0;
+    uint32 m_unitX = 1, m_unitY = 1; // our pixels in one of the coordinates the VDP1 draws with now
     bool m_transparentMeshes = false; // as the gathered primitives are drawn
     UpscaleWorkers m_vdp1Workers;
 
-    bool Supported(const VDP1RegTVMR &tvmr) const;
+    bool GetFormat(const VDP1RegTVMR &tvmr, FBFormat &format) const;
     bool VDP1Ready();
-    void VDP1Refill(uint32 fbIndex);
+    void VDP1Refill(uint32 fbIndex, const FBFormat &format);
     void VDP1Add(Prim &prim);
     void DecodeTexture(Prim &prim, uint32 cmdAddress, VDP1Command::Control control, VDP1Command::Size size,
                        bool highSpeedShrink);
@@ -132,7 +164,8 @@ private:
 
     void Rasterize(const Prim &prim, uint32 fbIndex, sint32 bandY0, sint32 bandY1);
     template <bool textured, bool gouraud, uint32 op>
-    void RasterizeQuad(const Prim &prim, uint16 *fb, uint16 *mesh, sint32 bandY0, sint32 bandY1);
+    void RasterizeQuad(const Prim &prim, const FBFormat &format, uint16 *fb, uint16 *mesh, sint32 bandY0,
+                       sint32 bandY1);
 
     // --- VDP2
 
@@ -143,9 +176,9 @@ private:
     };
 
     struct Layer {
-        std::array<Color888, kMaxNormalResH> color;
-        std::array<uint8, kMaxNormalResH> priority;
-        std::array<bool, kMaxNormalResH> specialColorCalc;
+        std::array<Color888, kMaxResH> color;
+        std::array<uint8, kMaxResH> priority;
+        std::array<bool, kMaxResH> specialColorCalc;
     };
 
     // One pixel of the sprite layer
@@ -160,8 +193,10 @@ private:
 
     // A line as it was when the VDP2 drew it
     struct Line {
-        uint32 y;
-        uint32 width; // the Saturn's
+        uint32 y;        // the VDP2's
+        uint32 field;    // in double-density interlace, which of its two lines of the picture this is
+        uint32 width;    // the Saturn's
+        uint32 rotShift; // 1 in the high-resolution modes, whose rotation backgrounds have half the pixels
         VDP2Regs regs;
         VDP1RegTVMR tvmr;
         uint32 fbIndex;
@@ -175,37 +210,49 @@ private:
         std::array<Rotation, 2> rotation;
         std::array<std::array<Color888, kMaxNormalResH>, 2> rbgLineColors;
         bool spriteScaled;                                    // from the larger framebuffer; else spriteNative
-        std::array<SpritePixel, kMaxNormalResH> spriteNative, meshNative;
+        std::array<SpritePixel, kMaxResH> spriteNative, meshNative;
         sint32 spriteX, spriteY, spriteDX, spriteDY, spriteLineDX, spriteLineDY; // a rotated framebuffer's coordinates
 
-        std::array<bool, kMaxNormalResH> spriteWindow, colorCalcWindow, rotParamWindow;
-        std::array<std::array<bool, kMaxNormalResH>, 2> rbgWindow;
+        std::array<bool, kMaxResH> spriteWindow, colorCalcWindow, rotParamWindow;
+        std::array<std::array<bool, kMaxResH>, 2> rbgWindow;
+        std::array<uint8, kMaxResH> flatSame; // all of the above is the same as at the pixel before
     };
 
     // What a thread composes a line in
     struct Scratch {
-        std::array<SpritePixel, kMaxWidth> sprite, mesh;
+        std::array<SpritePixel, kMaxWidth> sprite, mesh; // where a run of the same ones starts
+        std::array<uint16, kMaxWidth> spriteAt;          // for every pixel, where that is
         std::array<uint32, kMaxWidth> spriteRaw; // the framebuffer's pixels (the mesh one's in the high half)
         std::array<std::array<Pixel, kMaxWidth>, 2> rbg;
         std::array<bool, kMaxWidth> same; // all this pixel is made of is the same as the one before
+        std::array<uint16, kMaxWidth + 1> starts; // the pixels that aren't
         std::array<std::array<uint8, 3>, kMaxWidth> stack;
         std::array<uint8, kMaxWidth> gradationMask;
     };
 
-    static constexpr uint32 kLinesAtOnce = 16;
+    static constexpr uint32 kLinesAtOnce = 16; // even: a line's two fields go together
     std::vector<std::unique_ptr<Line>> m_lines;
     uint32 m_lineCount = 0;
     std::vector<std::unique_ptr<Scratch>> m_scratch;
-    uint32 m_frameWidth = 0, m_frameHeight = 0; // the frame's, in the Saturn's pixels; 0: not drawn larger
+    uint32 m_frameWidth = 0;        // the frame's, in the Saturn's pixels; 0: not drawn larger
+    uint32 m_frameLines = 0;        // the lines the VDP2 draws: one field's
+    uint32 m_frameVRes = 0;         // the resolution this was decided for
+    uint32 m_fields = 1;            // 2 in double-density interlace, both drawn
+    uint32 m_scaleX = 1, m_scaleY = 1; // of each of the picture's pixels
     std::vector<uint32> m_frame;
     UpscaleWorkers m_vdp2Workers;
 
+    template <bool altField>
+    void GatherLine(Line &line, const Line *mainField);
     void GatherRotation(Line &line, uint32 index);
+    void FindRuns(Line &line);
+    size_t SpriteRow(const Line &line, uint32 subline) const;
+    bool SameAsAbove(const Line &line, uint32 subline) const;
     void Compose(const Line &line, uint32 subline, Scratch &s);
     template <uint32 colorMode>
     void DrawSprites(const Line &line, uint32 subline, Scratch &s);
     template <uint32 colorMode>
-    SpritePixel DrawSpritePixel(const Line &line, uint16 raw, bool window);
+    SpritePixel DrawSpritePixel(const Line &line, uint16 raw, bool window, bool mesh);
     void DrawRotationBG(const Line &line, uint32 subline, uint32 bgIndex, Scratch &s);
     template <CharacterMode charMode, bool fourCellChar, ColorFormat colorFormat, uint32 colorMode, bool bitmap>
     void DrawRotationBGPixels(const Line &line, uint32 subline, uint32 bgIndex, Scratch &s);

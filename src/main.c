@@ -2255,7 +2255,7 @@ void app_draw_game(uint8_t dim)
     if (app.settings.fsr && app.settings.upscale_filter == UPSCALE_SHARP)
         upscale = 1;
 #if defined(SwanStationPS5_CORE_YMIR)
-    if (app.settings.saturn_scale)
+    if (app.settings.saturn_scale != 1) /* (not Native) */
         upscale = 1;
 #endif
     if (pixels && fresh)
