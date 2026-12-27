@@ -10,7 +10,8 @@
 #                 git clone --recursive https://github.com/ymir-emu/Ymir third_party/ymir
 #                 It is built from a copy with tools/ymir-mainline-ps5.patch, the few changes the PS5 needs (no iconv,
 #                 its own thread names), tools/ymir-mainline-fixes.patch, fixes to the emulation (each skipped once
-#                 mainline has it), and with the mainline commits in tools/ymir-mainline-reverts.txt undone; the
+#                 mainline has it), with the mainline commits in tools/ymir-mainline-reverts.txt undone, and with the
+#                 higher internal resolutions of cores/ymir/upscale (hooked in by tools/ymir-mainline-upscale.patch); the
 #                 checkout itself is left as it is. A YmirPS5 checkout, which has its own
 #                 PS5 changes, is built as it is.
 #   cereal        Ymir's save states are written with cereal 1.3.2's headers: downloaded once into third_party/cereal
@@ -66,7 +67,9 @@ if [[ ! -d $ymir/apps/ymir-ps5 ]]; then
     copy="$out/ymir-mainline"
     fixes_file="$root/tools/ymir-mainline-fixes.patch"
     reverts_file="$root/tools/ymir-mainline-reverts.txt"
-    stamp="$(git -C "$ymir" rev-parse HEAD 2>/dev/null || echo no-git) $(cat "$patch_file" "$fixes_file" "$reverts_file" | sha256sum | cut -c1-16)"
+    upscale_file="$root/tools/ymir-mainline-upscale.patch"
+    upscale_dir="$root/cores/ymir/upscale"
+    stamp="$(git -C "$ymir" rev-parse HEAD 2>/dev/null || echo no-git) $(cat "$patch_file" "$fixes_file" "$reverts_file" "$upscale_file" "$upscale_dir"/* | sha256sum | cut -c1-16)"
     if [[ ! -f $copy/.ymirstation-stamp || $(cat "$copy/.ymirstation-stamp") != "$stamp" ]]; then
         echo "==> [ymir] copying mainline Ymir and applying tools/ymir-mainline-ps5.patch"
         rm -rf "$copy"
@@ -104,6 +107,14 @@ if [[ ! -d $ymir/apps/ymir-ps5 ]]; then
                 exit 1
             fi
         done <"$reverts_file"
+        # the higher internal resolutions: the renderer's part of them, and the hooks to it
+        cp "$upscale_dir"/vdp_renderer_sw_upscale.* "$copy/libs/ymir-core/src/ymir/hw/vdp/renderer/"
+        (cd "$copy" && git apply --whitespace=nowarn "$upscale_file") || {
+            echo "tools/ymir-mainline-upscale.patch doesn't apply to Ymir $(git -C "$ymir" log -1 --format='%h %ad' --date=short 2>/dev/null):" >&2
+            echo "mainline changed those lines; the patch needs updating for it" >&2
+            exit 1
+        }
+        echo "==> [ymir] added cores/ymir/upscale (internal resolution)"
         echo "$stamp" >"$copy/.ymirstation-stamp"
     fi
     ymir=$copy

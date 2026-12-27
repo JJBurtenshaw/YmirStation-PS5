@@ -1,0 +1,517 @@
+YmirStation: hooks for a higher internal resolution in Ymir's software renderer (Enhancements::resolutionScale). The
+rendering itself is cores/ymir/upscale, which tools/build-ymir.sh copies beside vdp_renderer_sw.cpp before this applies.
+data_ops.hpp: memory read and written as different types goes through memcpy; with plain pointer casts, clang dropped the
+write when the code around it was inlined.
+
+diff --git a/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp b/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
+diff --git a/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp b/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
+index 7bf5fa0f..b183eb81 100644
+--- a/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
++++ b/libs/ymir-core/include/ymir/hw/vdp/renderer/vdp_renderer_sw.hpp
+@@ -188,6 +188,11 @@ private:
+     // Indexing: [altFB][drawFB]
+     alignas(16) std::array<std::array<SpriteFB, 2>, 2> m_meshFBRAM;
+ 
++    // The picture at a higher internal resolution (Enhancements::resolutionScale); null when off.
++    // Replaced only at the end of a frame, when the rendering threads have nothing left to do.
++    struct Upscaler;
++    std::unique_ptr<Upscaler> m_upscaler;
++
+     // -------------------------------------------------------------------------
+     // Threading
+ 
+diff --git a/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp b/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
+index caf62a61..0b5031e1 100644
+--- a/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
++++ b/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
+@@ -11,9 +11,41 @@
+ #include <ymir/core/types.hpp>
+ 
+ #include <array>
++#include <atomic>
++#include <chrono>
+ 
+ namespace ymir::vdp::config {
+ 
++/// @brief Where the software renderer's time goes, in nanoseconds added up until they are taken: for a log.
++struct RenderTimes {
++    std::atomic<uint64> waitVDP1{0};    // the emulation, waiting for the VDP1's thread as the framebuffers swap
++    std::atomic<uint64> waitVDP2{0};    // and for the VDP2's, at the end of the frame
++    std::atomic<uint64> gather{0};      // larger pictures: the VDP2's thread, gathering lines
++    std::atomic<uint64> sprites{0};     // of it, Ymir's own sprite layer and the windows
++    std::atomic<uint64> rotation{0};    // of it, the rotation backgrounds' coordinates
++    std::atomic<uint64> gatherWait{0};  // that thread, composing with the others or waiting for them
++    std::atomic<uint64> flat{0};        // drawing the flat backgrounds, on all threads
++    std::atomic<uint64> compose{0};     // composing, on all threads
++    std::atomic<uint64> shapes{0};      // drawing shapes, on all threads
++    std::atomic<uint64> stops{0};       // (a count) lines composed early, as the game wrote what they read
++
++    /// @brief Adds the time until it goes out of scope.
++    class Timer {
++    public:
++        explicit Timer(std::atomic<uint64> &to)
++            : m_to(to) {}
++        ~Timer() {
++            m_to.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - m_start).count(),
++                           std::memory_order_relaxed);
++        }
++
++    private:
++        using Clock = std::chrono::steady_clock;
++        std::atomic<uint64> &m_to;
++        Clock::time_point m_start = Clock::now();
++    };
++};
++
+ /// @brief Graphics enhancements configuration.
+ struct Enhancements {
+     /// @brief Enable or disable deinterlacing of double-density interlaced frames.
+@@ -25,6 +57,14 @@ struct Enhancements {
+     /// with half-transparency on top of other graphics.
+     bool transparentMeshes = false;
+ 
++    /// @brief Internal resolution of the software renderer, as a multiple of the Saturn's.
++    /// 0 is off (Ymir's own rendering), 2 to 4 enlarge the picture. 1 goes through the same code without enlarging it, to
++    /// compare it with Ymir's.
++    uint8 resolutionScale = 0;
++
++    /// @brief The software renderer's times.
++    static inline RenderTimes times;
++
+     /// @brief Determines if any enhancement is enabled:
+     /// - `deinterlace` is set to `true`
+     /// - `transparentMeshes` is set to `true`
+diff --git a/libs/ymir-core/include/ymir/util/data_ops.hpp b/libs/ymir-core/include/ymir/util/data_ops.hpp
+index 66b55bd7..1ff46080 100644
+--- a/libs/ymir-core/include/ymir/util/data_ops.hpp
++++ b/libs/ymir-core/include/ymir/util/data_ops.hpp
+@@ -17,6 +17,20 @@
+ 
+ namespace util {
+ 
++// Memory accesses of any type at any address. Through memcpy, as the same bytes are written as one type and read as
++// another all over the emulator, which a plain pointer cast doesn't let the compiler know.
++template <std::integral T>
++[[nodiscard]] FORCE_INLINE T ReadRaw(const void *data) {
++    T value;
++    std::memcpy(&value, data, sizeof(T));
++    return value;
++}
++
++template <std::integral T>
++FORCE_INLINE void WriteRaw(void *data, T value) {
++    std::memcpy(data, &value, sizeof(T));
++}
++
+ /// @brief Determines if the given address is in range [start..end].
+ /// @tparam start the low end of the address range (inclusive)
+ /// @tparam end the high end of the address range (inclusive)
+@@ -32,7 +46,7 @@ template <uint32 start, uint32 end>
+ /// @return the value at `data` reinterpreted as a big-endian integer of type `T`
+ template <std::integral T>
+ [[nodiscard]] FORCE_INLINE T ReadBE(const void *data) {
+-    T value = *static_cast<const T *>(data);
++    T value = ReadRaw<T>(data);
+     if constexpr (std::endian::native == std::endian::little) {
+         value = bit::byte_swap(value);
+     }
+@@ -48,7 +62,7 @@ FORCE_INLINE void WriteBE(void *data, T value) {
+     if constexpr (std::endian::native == std::endian::little) {
+         value = bit::byte_swap(value);
+     }
+-    *static_cast<T *>(data) = value;
++    WriteRaw<T>(data, value);
+ }
+ 
+ /// @brief Reads a little-endian integer from the given pointer.
+@@ -57,7 +71,7 @@ FORCE_INLINE void WriteBE(void *data, T value) {
+ /// @return the value at `data` reinterpreted as a little-endian integer of type `T`
+ template <std::integral T>
+ [[nodiscard]] FORCE_INLINE T ReadLE(const void *data) {
+-    T value = *static_cast<const T *>(data);
++    T value = ReadRaw<T>(data);
+     if constexpr (std::endian::native == std::endian::big) {
+         value = bit::byte_swap(value);
+     }
+@@ -73,7 +87,7 @@ FORCE_INLINE void WriteLE(void *data, T value) {
+     if constexpr (std::endian::native == std::endian::big) {
+         value = bit::byte_swap(value);
+     }
+-    *static_cast<T *>(data) = value;
++    WriteRaw<T>(data, value);
+ }
+ 
+ /// @brief Reads a native-endian integer from the given pointer.
+@@ -82,7 +96,7 @@ FORCE_INLINE void WriteLE(void *data, T value) {
+ /// @return the value at `data` reinterpreted as a native-endian integer of type `T`
+ template <std::integral T>
+ [[nodiscard]] FORCE_INLINE T ReadNE(const void *data) {
+-    const T value = *static_cast<const T *>(data);
++    const T value = ReadRaw<T>(data);
+     return value;
+ }
+ 
+@@ -92,7 +106,7 @@ template <std::integral T>
+ /// @param[in] value the value to write at `data` in native-endian order
+ template <std::integral T>
+ FORCE_INLINE void WriteNE(void *data, T value) {
+-    *static_cast<T *>(data) = value;
++    WriteRaw<T>(data, value);
+ }
+ 
+ /// @brief Swaps the bytes of a value at the specified pointer.
+@@ -101,7 +115,7 @@ FORCE_INLINE void WriteNE(void *data, T value) {
+ template <std::unsigned_integral T>
+ FORCE_INLINE void ByteSwap(void *data) {
+     const auto value = ReadNE<T>(data);
+-    *static_cast<T *>(data) = bit::byte_swap<T>(value);
++    WriteRaw<T>(data, bit::byte_swap<T>(value));
+ }
+ 
+ /// @brief Converts a decimal string into an integer.
+diff --git a/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp b/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
+index dcd2d323..d0fd0ddf 100644
+--- a/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
++++ b/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
+@@ -10,6 +10,8 @@
+ #include <cassert>
+ #include <limits>
+ 
++#include "vdp_renderer_sw_upscale.hpp"
++
+ #if defined(_M_X64) || defined(__x86_64__)
+     #include <immintrin.h>
+ #elif defined(_M_ARM64) || defined(__aarch64__)
+@@ -105,6 +107,8 @@ void SoftwareVDPRenderer::Reset(bool hard) {
+ 
+     if (m_threadedVDP1Rendering) {
+         m_vdp1RenderingContext.EnqueueEvent(VDP1RenderEvent::Reset(hard));
++    } else if (m_upscaler) {
++        m_upscaler->VDP1Invalidate();
+     }
+     if (m_threadedVDP2Rendering) {
+         m_vdp2RenderingContext.EnqueueEvent(VDP2RenderEvent::Reset());
+@@ -244,6 +248,8 @@ void SoftwareVDPRenderer::PostLoadStateSync() {
+ 
+     if (m_threadedVDP1Rendering) {
+         m_vdp1RenderingContext.EnqueueEvent(VDP1RenderEvent::PostLoadStateSync());
++    } else if (m_upscaler) {
++        m_upscaler->VDP1Invalidate();
+     }
+     if (m_threadedVDP2Rendering) {
+         m_vdp2RenderingContext.EnqueueEvent(VDP2RenderEvent::PostLoadStateSync());
+@@ -369,6 +375,9 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP1WriteFBImpl(uint32 address, T value)
+         if (m_enhancements.deinterlace && m_state.regs2.TVMD.IsInterlaced()) {
+             util::WriteBE<T>(&m_altFBRAM[m_state.fbIndex.draw][address & 0x3FFFF], value);
+         }
++        if (m_upscaler) {
++            m_upscaler->VDP1FBWritten(address);
++        }
+     }
+ }
+ 
+@@ -469,8 +478,13 @@ void SoftwareVDPRenderer::VDP1EraseFramebuffer(uint64 cycles) {
+ void SoftwareVDPRenderer::VDP1SwapFramebuffer() {
+     if (m_threadedVDP1Rendering) {
+         m_vdp1RenderingContext.EnqueueEvent(VDP1RenderEvent::SwapBuffers());
+-        m_vdp1RenderingContext.swapBuffersSignal.Wait();
++        {
++            const config::RenderTimes::Timer timer{m_enhancements.times.waitVDP1};
++            m_vdp1RenderingContext.swapBuffersSignal.Wait();
++        }
+         m_vdp1RenderingContext.swapBuffersSignal.Reset();
++    } else if (m_upscaler) {
++        m_upscaler->VDP1Finish();
+     }
+     if (m_threadedVDP2Rendering) {
+         m_vdp2RenderingContext.EnqueueEvent(VDP2RenderEvent::VDP1SwapFramebuffer());
+@@ -499,6 +513,8 @@ void SoftwareVDPRenderer::VDP1ExecuteCommand(uint32 cmdAddress, VDP1Command::Con
+ void SoftwareVDPRenderer::VDP1EndFrame() {
+     if (m_threadedVDP1Rendering) {
+         m_vdp1RenderingContext.EnqueueEvent(VDP1RenderEvent::EndDraw());
++    } else if (m_upscaler) {
++        m_upscaler->VDP1Flush();
+     }
+     Callbacks.VDP1DrawFinished();
+ }
+@@ -524,6 +540,9 @@ void SoftwareVDPRenderer::VDP2UpdateResolution(uint32 h, uint32 v, bool exclusiv
+         color |= m_state.state2.lineBackLayerState.backColor.u32;
+     }
+     std::fill_n(m_framebuffer.begin(), m_HRes * m_VRes, color);
++    if (m_upscaler) {
++        m_upscaler->VDP2Begin(true);
++    }
+ }
+ 
+ void SoftwareVDPRenderer::VDP2SetField(bool odd) {
+@@ -552,6 +571,9 @@ void SoftwareVDPRenderer::VDP2RenderLine(uint32 y) {
+         m_state.state2.CalcAccessPatterns(m_state.regs2, m_vdp2AccessPatternsConfig);
+         m_state.state2.CalcVCellScrollDelay(m_state.regs2);
+     } else {
++        if (m_upscaler && m_upscaler->VDP2Line(y)) {
++            return;
++        }
+         const bool interlaced = m_state.regs2.TVMD.IsInterlaced();
+         VDP2PrepareLine(y);
+         (this->*m_fnVDP2DrawLine)(y, false);
+@@ -565,11 +587,25 @@ void SoftwareVDPRenderer::VDP2RenderLine(uint32 y) {
+ void SoftwareVDPRenderer::VDP2EndFrame() {
+     if (m_threadedVDP2Rendering) {
+         m_vdp2RenderingContext.EnqueueEvent(VDP2RenderEvent::VDP2EndFrame());
+-        m_vdp2RenderingContext.renderFinishedSignal.Wait();
++        {
++            const config::RenderTimes::Timer timer{m_enhancements.times.waitVDP2};
++            m_vdp2RenderingContext.renderFinishedSignal.Wait();
++        }
+         m_vdp2RenderingContext.renderFinishedSignal.Reset();
+     }
+     Callbacks.VDP2DrawFinished();
+-    SwCallbacks.FrameComplete(m_framebuffer.data(), m_HRes, m_VRes);
++    uint32 width = m_HRes, height = m_VRes;
++    uint32 *upscaled = m_upscaler ? m_upscaler->Frame(width, height) : nullptr;
++    SwCallbacks.FrameComplete(upscaled ? upscaled : m_framebuffer.data(), width, height);
++
++    // The resolution scale changes here, with the VDP2 thread waiting for the next frame and the VDP1's let finish
++    if (m_enhancements.resolutionScale != (m_upscaler ? m_upscaler->scale : 0u)) {
++        VDP1SyncFB();
++        m_upscaler.reset();
++        if (m_enhancements.resolutionScale > 0) {
++            m_upscaler = std::make_unique<Upscaler>(*this, m_enhancements.resolutionScale);
++        }
++    }
+ }
+ 
+ // -----------------------------------------------------------------------------
+@@ -619,7 +655,12 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+             const auto &event = events[i];
+             using EvtType = VDP1RenderEvent::Type;
+             switch (event.type) {
+-            case EvtType::Reset: rctx.Reset(event.reset.hard); break;
++            case EvtType::Reset:
++                rctx.Reset(event.reset.hard);
++                if (m_upscaler) {
++                    m_upscaler->VDP1Invalidate();
++                }
++                break;
+ 
+             case EvtType::EraseFramebuffer: {
+                 if (event.erase.cycles == 0) {
+@@ -634,6 +675,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+             case EvtType::SwapBuffers: {
+                 const auto fbIndex = m_state.fbIndex.draw;
+                 m_state.mem1.FBRAM[fbIndex] = rctx.vdp1.mem.FBRAM[fbIndex];
++                if (m_upscaler) {
++                    m_upscaler->VDP1Finish();
++                }
+                 rctx.vdp1.regs.LatchEraseParameters();
+                 rctx.swapBuffersSignal.Set();
+                 break;
+@@ -641,6 +685,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+             case EvtType::EndDraw: {
+                 const auto fbIndex = m_state.fbIndex.draw;
+                 m_state.mem1.FBRAM[fbIndex] = rctx.vdp1.mem.FBRAM[fbIndex];
++                if (m_upscaler) {
++                    m_upscaler->VDP1Flush();
++                }
+                 break;
+             }
+             case EvtType::Command: (this->*m_fnVDP1HandleCommand)(event.command.address, event.command.control); break;
+@@ -656,6 +703,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+                 if (m_enhancements.deinterlace && m_state.regs2.TVMD.IsInterlaced()) {
+                     m_altFBRAM[fbIndex][event.write.address] = event.write.value;
+                 }
++                if (m_upscaler) {
++                    m_upscaler->VDP1FBWritten(event.write.address);
++                }
+                 break;
+             }
+             case EvtType::FBRAMWriteWord: {
+@@ -665,6 +715,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+                 if (m_enhancements.deinterlace && m_state.regs2.TVMD.IsInterlaced()) {
+                     util::WriteBE<uint16>(&m_altFBRAM[fbIndex][event.write.address], event.write.value);
+                 }
++                if (m_upscaler) {
++                    m_upscaler->VDP1FBWritten(event.write.address);
++                }
+                 break;
+             }
+             case EvtType::RegWrite: rctx.vdp1.regs.Write<false>(event.write.address, event.write.value); break;
+@@ -673,6 +726,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+             case EvtType::PostLoadStateSync:
+                 rctx.vdp1.regs = m_state.regs1;
+                 rctx.vdp1.mem = m_state.mem1;
++                if (m_upscaler) {
++                    m_upscaler->VDP1Invalidate();
++                }
+                 rctx.postLoadSyncSignal.Set();
+                 break;
+ 
+@@ -699,6 +755,42 @@ void SoftwareVDPRenderer::VDP2RenderThread() {
+         for (size_t i = 0; i < count; ++i) {
+             const auto &event = events[i];
+             using EvtType = VDP2RenderEvent::Type;
++            if (m_upscaler) {
++                // The lines gathered for it are composed before what they read changes: everything but the registers,
++                // which they have their own copy of (the colour RAM's mode apart). Games write a lot that is there
++                // already.
++                const auto &mem2 = rctx.vdp2.mem;
++                switch (event.type) {
++                case EvtType::VDP2DrawLine: [[fallthrough]];
++                case EvtType::VDP1WriteTVMR: break;
++                case EvtType::VDP2RegWrite:
++                    if (event.write.address == 0x00E) {
++                        m_upscaler->VDP2Flush();
++                    }
++                    break;
++                case EvtType::VDP2VRAMWriteByte:
++                    if (mem2.VRAM[event.write.address] != static_cast<uint8>(event.write.value)) {
++                        m_upscaler->VDP2VRAMWritten(event.write.address);
++                    }
++                    break;
++                case EvtType::VDP2VRAMWriteWord:
++                    if (util::ReadBE<uint16>(&mem2.VRAM[event.write.address]) != event.write.value) {
++                        m_upscaler->VDP2VRAMWritten(event.write.address);
++                    }
++                    break;
++                case EvtType::VDP2CRAMWriteByte:
++                    if (mem2.CRAM[event.write.address] != static_cast<uint8>(event.write.value)) {
++                        m_upscaler->VDP2Stop();
++                    }
++                    break;
++                case EvtType::VDP2CRAMWriteWord:
++                    if (util::ReadBE<uint16>(&mem2.CRAM[event.write.address]) != event.write.value) {
++                        m_upscaler->VDP2Stop();
++                    }
++                    break;
++                default: m_upscaler->VDP2Flush(); break;
++                }
++            }
+             switch (event.type) {
+             case EvtType::Reset:
+                 rctx.Reset();
+@@ -718,6 +810,9 @@ void SoftwareVDPRenderer::VDP2RenderThread() {
+             case EvtType::VDP2UpdateEnabledBGs: VDP2UpdateEnabledBGs(); break;
+             case EvtType::VDP2DrawLine: //
+             {
++                if (m_upscaler && m_upscaler->VDP2Line(event.drawLine.vcnt)) {
++                    break;
++                }
+                 const bool deinterlaceRender = m_enhancements.deinterlace;
+                 const bool threadedDeinterlacer = m_threadedDeinterlacer;
+                 const bool interlaced = rctx.vdp2.regs.TVMD.IsInterlaced();
+@@ -967,6 +1062,10 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP1DoEraseFramebuffer(uint64 cycles) {
+ 
+     const bool mirror = m_enhancements.deinterlace && doubleDensity;
+ 
++    if (m_upscaler) {
++        m_upscaler->VDP1Erase(countCycles ? cycles + 1 : ~0ull);
++    }
++
+     static constexpr uint64 kCyclesPerWrite = 1;
+ 
+     for (uint32 y = y1; y <= y3; y++) {
+@@ -1442,6 +1541,9 @@ template <bool deinterlace, bool transparentMeshes>
+ FORCE_INLINE void SoftwareVDPRenderer::VDP1PlotTexturedQuad(uint32 cmdAddress, VDP1Command::Control control,
+                                                             VDP1Command::Size size, CoordS32 coordA, CoordS32 coordB,
+                                                             CoordS32 coordC, CoordS32 coordD) {
++    if (m_upscaler) {
++        m_upscaler->VDP1Quad(cmdAddress, true, control, size, {coordA, coordB, coordC, coordD});
++    }
+     if (VDP1IsQuadSystemClipped<deinterlace>(coordA, coordB, coordC, coordD)) {
+         return;
+     }
+@@ -1785,6 +1887,9 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawPolygon(uint32 cmdAddress) {
+                                    "{:04X}, gouraud table {:05X}, CMDPMOD = {:04X}",
+                                    cmdAddress, xa, ya, xb, yb, xc, yc, xd, yd, color, gouraudTable, mode.u16);
+ 
++    if (m_upscaler) {
++        m_upscaler->VDP1Quad(cmdAddress, false, {}, {}, {coordA, coordB, coordC, coordD});
++    }
+     if (VDP1IsQuadSystemClipped<deinterlace>(coordA, coordB, coordC, coordD)) {
+         return;
+     }
+@@ -1899,6 +2004,12 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawPolylines(uint32 cmdAddress) {
+         "[{:05X}] Draw polylines: {}x{} - {}x{} - {}x{} - {}x{}, color {:04X}, gouraud table {:05X}, CMDPMOD = {:04X}",
+         cmdAddress, xa, ya, xb, yb, xc, yc, xd, yd, color, gouraudTable >> 3u, mode.u16);
+ 
++    if (m_upscaler) {
++        m_upscaler->VDP1Line(cmdAddress, coordA, coordB, 0, 1);
++        m_upscaler->VDP1Line(cmdAddress, coordB, coordC, 1, 2);
++        m_upscaler->VDP1Line(cmdAddress, coordC, coordD, 2, 3);
++        m_upscaler->VDP1Line(cmdAddress, coordD, coordA, 3, 0);
++    }
+     if (VDP1IsQuadSystemClipped<deinterlace>(coordA, coordB, coordC, coordD)) {
+         return;
+     }
+@@ -1967,6 +2078,9 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawLine(uint32 cmdAddress) {
+         "[{:05X}] Draw line: {}x{} - {}x{}, color {:04X}, gouraud table {:05X}, CMDPMOD = {:04X}", cmdAddress, xa, ya,
+         xb, yb, color, gouraudTable, mode.u16);
+ 
++    if (m_upscaler) {
++        m_upscaler->VDP1Line(cmdAddress, coordA, coordB, 0, 1);
++    }
+     if (VDP1IsLineSystemClipped<deinterlace>(coordA, coordB)) {
+         return;
+     }
+@@ -2055,6 +2169,9 @@ FORCE_INLINE std::array<uint8, kVDP2VRAMSize> &SoftwareVDPRenderer::VDP2GetVRAM(
+ }
+ 
+ void SoftwareVDPRenderer::VDP2InitFrame() {
++    if (m_upscaler) {
++        m_upscaler->VDP2Begin(false);
++    }
+     const VDP2Regs &regs2 = VDP2GetRegs();
+     if (!regs2.bgEnabled[5]) {
+         VDP2InitNormalBG<0>(regs2);
+@@ -2073,7 +2190,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2InitNormalBG(const VDP2Regs &regs2) {
+     NBGLayerState &bgState = state2.nbgLayerStates[index];
+     bgState.fracScrollX = 0;
+     bgState.fracScrollY = 0;
+-    if (!m_enhancements.deinterlace && regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity && regs2.TVSTAT.ODD) {
++    const bool bothFields = m_enhancements.deinterlace || (m_upscaler && m_upscaler->VDP2Larger());
++    if (!bothFields && regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity && regs2.TVSTAT.ODD) {
+         bgState.fracScrollY += bgParams.scrollIncV;
+     }
+ 
+@@ -2111,8 +2229,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2UpdateLineScreenScroll(uint32 y, cons
+     };
+ 
+     size_t count = 1;
+-    if (regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity &&
+-        (y > 0 || (!m_enhancements.deinterlace && regs2.TVSTAT.ODD))) {
++    const bool bothFields = m_enhancements.deinterlace || (m_upscaler && m_upscaler->VDP2Larger());
++    if (regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity && (y > 0 || (!bothFields && regs2.TVSTAT.ODD))) {
+         ++count;
+     }
+     for (size_t i = 0; i < count; ++i) {
+@@ -5440,6 +5558,8 @@ FORCE_INLINE static SpriteData::Special GetSpecialPattern(uint16 rawData) {
+     }
+ }
+ 
++static SpriteData VDP2DecodeSpriteData(uint32 type, uint16 rawData);
++
+ template <bool applyMesh>
+ FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const VDP2Regs &regs2, const VDP1RegTVMR &tvmr,
+                                                                          const SpriteFB &fbram, uint32 fbramOffset) {
+@@ -5460,10 +5580,14 @@ FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const V
+         rawData = util::ReadBE<uint16>(&fbram[fbramOffset & 0x3FFFE]);
+     }
+ 
++    return VDP2DecodeSpriteData(type, rawData);
++}
++
++FORCE_INLINE static SpriteData VDP2DecodeSpriteData(uint32 type, uint16 rawData) {
+     // Sprite types 0-7 are 16-bit, 8-15 are 8-bit
+ 
+     SpriteData data{};
+-    switch (regs2.spriteParams.type) {
++    switch (type) {
+     case 0x0:
+         data.colorData = bit::extract<0, 10>(rawData);
+         data.colorCalcRatio = bit::extract<11, 13>(rawData);
+@@ -5589,3 +5713,5 @@ FORCE_INLINE uint32 SoftwareVDPRenderer::VDP2GetY(uint32 y, const VDP2Regs &regs
+ }
+ 
+ } // namespace ymir::vdp
++
++#include "vdp_renderer_sw_upscale.inc"

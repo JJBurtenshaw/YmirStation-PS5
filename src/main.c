@@ -2249,8 +2249,17 @@ void app_draw_game(uint8_t dim)
     host_stereo_view(app.global.vr_enabled ? 0 : app.settings.vb_view);
 #endif
     const void *pixels = host_frame(&w, &h, &pitch, &fmt, &fresh);
+    /* Upscale (on the CPU) enlarges small pictures: not one drawn at a higher internal resolution; and FSR 1 wants the
+     * picture's own pixels, not ones made into blocks */
+    int upscale = app.settings.upscale;
+    if (app.settings.fsr && app.settings.upscale_filter == UPSCALE_SHARP)
+        upscale = 1;
+#if defined(SwanStationPS5_CORE_YMIR)
+    if (app.settings.saturn_scale != 1) /* (not Native) */
+        upscale = 1;
+#endif
     if (pixels && fresh)
-        plat_upload_game(pixels, w, h, pitch, fmt, app.settings.upscale, app.settings.upscale_filter);
+        plat_upload_game(pixels, w, h, pitch, fmt, upscale, app.settings.upscale_filter);
     else if (!pixels && fresh && w > 0)
         plat_upload_game_gpu(w, h); /* the core rendered through Vulkan */
     Settings view = app.settings;

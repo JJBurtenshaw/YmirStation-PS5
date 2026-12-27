@@ -11,7 +11,8 @@ YmirStation contains, built into eboot.bin:
 
 Ymir (Sega Saturn emulator, by StrikerX3), mainline, with YmirStation's few PS5 changes (tools/ymir-mainline-ps5.patch)
   and fixes to its emulation (tools/ymir-mainline-fixes.patch: the CD track lookup fix is YmirPS5's), with the
-  mainline commits in tools/ymir-mainline-reverts.txt undone
+  mainline commits in tools/ymir-mainline-reverts.txt undone and higher internal resolutions added
+  (cores/ymir/upscale, tools/ymir-mainline-upscale.patch)
   GNU GPL v3 - LICENSE-Ymir.txt
   https://github.com/ymir-emu/Ymir
   with: fmt (MIT), mio (MIT), moodycamel::ConcurrentQueue (Simplified BSD / Boost), xxHash (BSD-2-Clause),

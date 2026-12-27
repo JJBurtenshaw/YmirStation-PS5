@@ -1897,6 +1897,9 @@ void plat_draw_game(const Settings *settings, float display_aspect, uint8_t dim)
     /* Scanlines the game actually has: interlaced (480) and 2x-internal frames
      * show at the same size as 240-line ones. */
     int lines = game_src_h;
+    for (int k = 2; k <= 4 && lines > 288; ++k) /* 2x, 3x (672 lines are 224) and 4x */
+        if (game_src_h % k == 0 && game_src_h / k <= 288)
+            lines = game_src_h / k;
     while (lines > 288)
         lines /= 2;
     /* Crop black edges: the share of the picture's height cut at the top and
@@ -1947,11 +1950,11 @@ void plat_draw_game(const Settings *settings, float display_aspect, uint8_t dim)
     uint8_t scan = scan_strength[settings->crt % 3];
 #if defined(SS5_CANVAS)
     /* The software renderer's picture (every Station's emulator but SwanStation's GPU renderer) goes through the
-     * GPU's game picture too when Settings > Display > Shader or CRT scanlines are on: drawn as a plain texture of the
-     * interface, it never met the shader */
+     * GPU's game picture too when Settings > Display > Shader, CRT scanlines, FSR 1 or CAS sharpening are on: drawn as a
+     * plain texture of the interface, it never met any of them */
     int tex_w = game_src_w, tex_h = game_src_h;
     bool soft_shaded = false;
-    if (!game_gpu && game_image && gpu_ui && (settings->shader || scan))
+    if (!game_gpu && game_image && gpu_ui && (settings->shader || scan || settings->fsr || settings->sharpen > 0))
     {
         soft_shaded = vkp_ui_game_texture(soft_texture(settings->smooth));
         tex_w = game_image_w;
