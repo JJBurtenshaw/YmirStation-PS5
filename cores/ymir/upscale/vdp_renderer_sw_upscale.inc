@@ -36,11 +36,9 @@ void UpscaleWorkers::Work(uint32 worker) {
             return;
         }
         seen = m_generation;
-        const auto &fn = *m_fn;
-        const uint32 units = m_units;
         lock.unlock();
-        for (uint32 unit; (unit = m_next.fetch_add(1, std::memory_order_relaxed)) < units;) {
-            fn(unit, worker);
+        for (uint32 unit; (unit = m_next.fetch_add(1, std::memory_order_relaxed)) < m_units;) {
+            m_fn(unit, worker);
         }
         lock.lock();
         if (--m_busy == 0) {
@@ -49,7 +47,8 @@ void UpscaleWorkers::Work(uint32 worker) {
     }
 }
 
-void UpscaleWorkers::Run(uint32 units, const std::function<void(uint32 unit, uint32 worker)> &fn) {
+void UpscaleWorkers::Start(uint32 units, Function fn) {
+    Finish();
     if (m_threads.empty() || units <= 1) {
         for (uint32 unit = 0; unit < units; ++unit) {
             fn(unit, 0);
@@ -58,18 +57,26 @@ void UpscaleWorkers::Run(uint32 units, const std::function<void(uint32 unit, uin
     }
     {
         const std::lock_guard lock{m_mutex};
-        m_fn = &fn;
+        m_fn = std::move(fn);
         m_units = units;
         m_next.store(0, std::memory_order_relaxed);
         m_busy = static_cast<uint32>(m_threads.size());
         ++m_generation;
     }
+    m_started = true;
     m_begin.notify_all();
-    for (uint32 unit; (unit = m_next.fetch_add(1, std::memory_order_relaxed)) < units;) {
-        fn(unit, 0);
+}
+
+void UpscaleWorkers::Finish() {
+    if (!m_started) {
+        return;
+    }
+    for (uint32 unit; (unit = m_next.fetch_add(1, std::memory_order_relaxed)) < m_units;) {
+        m_fn(unit, 0);
     }
     std::unique_lock lock{m_mutex};
     m_end.wait(lock, [&] { return m_busy == 0; });
+    m_started = false;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -78,9 +85,10 @@ SoftwareVDPRenderer::Upscaler::Upscaler(SoftwareVDPRenderer &renderer, uint32 sc
     : scale(std::clamp<uint32>(scale, 1, kMaxScale))
     , r(renderer)
     , m_vdp1Workers(this->scale > 1 ? 3 : 0, "VDP1 upscale")
-    , m_vdp2Workers(this->scale > 1 ? this->scale + 1 : 0, "VDP2 upscale") {
+    , m_vdp2Workers(this->scale > 1 ? 5 : 0, "VDP2 upscale") {
     for (uint32 i = 0; i < kLinesAtOnce; ++i) {
-        m_lines.push_back(std::make_unique<Line>());
+        m_lines[0].push_back(std::make_unique<Line>());
+        m_lines[1].push_back(std::make_unique<Line>());
     }
     for (uint32 i = 0; i < m_vdp2Workers.Count(); ++i) {
         m_scratch.push_back(std::make_unique<Scratch>());
@@ -105,7 +113,7 @@ bool SoftwareVDPRenderer::Upscaler::GetFormat(const VDP1RegTVMR &tvmr, FBFormat 
     } else { // 512 wide: two pixels each in the high-resolution modes
         format.scaleX = hiRes ? HiResScale() * (scale > 1 ? 2 : 1) : scale;
     }
-    format.scaleY = tvmd.LSMDn == InterlaceMode::DoubleDensity ? HiResScale() * 2 : scale;
+    format.scaleY = tvmd.LSMDn == InterlaceMode::DoubleDensity ? InterlacedScale(hiRes) * 2 : scale;
     return true;
 }
 
@@ -475,6 +483,7 @@ void SoftwareVDPRenderer::Upscaler::VDP1Flush() {
             }
         } else {
             m_vdp1Workers.Run(format.height / kBandLines, [&](uint32 unit, uint32) {
+                const config::RenderTimes::Timer timer{Times().shapes};
                 for (const Prim &prim : m_prims) {
                     Rasterize(prim, fbIndex, unit * band, (unit + 1) * band);
                 }
@@ -696,7 +705,7 @@ void SoftwareVDPRenderer::Upscaler::VDP2Begin(bool clear) {
     // Single-density interlace shows the same lines in both fields: they are drawn once, as a progressive picture
     const uint32 fields = regs2.TVMD.LSMDn == InterlaceMode::DoubleDensity ? 2 : 1;
     const uint32 scaleX = width > kMaxNormalResH ? HiResScale() : scale;
-    const uint32 scaleY = fields == 2 ? HiResScale() : scale;
+    const uint32 scaleY = fields == 2 ? InterlacedScale(width > kMaxNormalResH) : scale;
     const size_t size = size_t(width) * scaleX * lines * fields * scaleY;
     if (clear || width != m_frameWidth || lines != m_frameLines || fields != m_fields) {
         m_frame.resize(std::max(m_frame.size(), size));
@@ -792,18 +801,29 @@ bool SoftwareVDPRenderer::Upscaler::VDP2Line(uint32 y) {
     if (m_frameWidth == 0 || m_frameWidth != r.m_HRes || y >= m_frameLines) {
         return false;
     }
-    r.VDP2PrepareLine(y);
-    Line &line = *m_lines[m_lineCount++];
-    line.y = y;
-    GatherLine<false>(line, nullptr);
-    if (m_fields == 2) {
-        Line &alt = *m_lines[m_lineCount++];
-        alt.y = y;
-        GatherLine<true>(alt, &line);
+    Line &line = *m_lines[m_gathering][m_lineCount++];
+    {
+        const config::RenderTimes::Timer timer{Times().gather};
+        r.VDP2PrepareLine(y);
+        line.y = y;
+        GatherLine<false>(line, nullptr);
+        if (m_fields == 2) {
+            Line &alt = *m_lines[m_gathering][m_lineCount++];
+            alt.y = y;
+            GatherLine<true>(alt, &line);
+        }
+    }
+    for (uint32 i = 0; i < 2; ++i) {
+        const BGParams &bgParams = line.regs.bgParams[i];
+        for (uint32 bank = 0; line.rbgScaled[i] && bank < 4; ++bank) {
+            m_readsBanks[m_gathering] |= (bgParams.patNameAccess[bank] || bgParams.charPatAccess[bank]) << bank;
+        }
     }
     // Without a VDP2 thread nothing says when what the lines read changes: composed at once
-    if (m_lineCount == kLinesAtOnce || !r.m_threadedVDP2Rendering) {
+    if (!r.m_threadedVDP2Rendering) {
         VDP2Flush();
+    } else if (m_lineCount == kLinesAtOnce) {
+        VDP2Start();
     }
     r.VDP2FinishLine(y);
     return true;
@@ -967,12 +987,17 @@ void SoftwareVDPRenderer::Upscaler::FindRuns(Line &line) {
     }
 }
 
-void SoftwareVDPRenderer::Upscaler::VDP2Flush() {
+void SoftwareVDPRenderer::Upscaler::VDP2Start() {
     if (m_lineCount == 0) {
         return;
     }
-    m_vdp2Workers.Run(m_lineCount, [&](uint32 unit, uint32 worker) {
-        const Line &line = *m_lines[unit];
+    {
+        const config::RenderTimes::Timer timer{Times().gatherWait};
+        m_vdp2Workers.Finish();
+    }
+    m_vdp2Workers.Start(m_lineCount, [this, &lines = m_lines[m_gathering]](uint32 unit, uint32 worker) {
+        const config::RenderTimes::Timer timer{Times().compose};
+        const Line &line = *lines[unit];
         for (uint32 subline = 0; subline < m_scaleY; ++subline) {
             if (subline > 0 && SameAsAbove(line, subline)) {
                 const size_t width = size_t(line.width) * m_scaleX;
@@ -983,6 +1008,9 @@ void SoftwareVDPRenderer::Upscaler::VDP2Flush() {
             }
         }
     });
+    // The lines before these are done: theirs are free
+    m_gathering ^= 1;
+    m_readsBanks[m_gathering] = 0;
     m_lineCount = 0;
 }
 

@@ -45,17 +45,17 @@ int main() {
     { // Sega Rally in beta3: 4.7 ms at 1x, 14 at 4x
         Controller c;
         const auto r = Play(c, 36000, [](int, int s) { return 4.7 + 3.1 * (s - 1) + (s == 4 ? 0.3 : 0); });
-        Check("too much at 4x", r.scale == 3 && r.late < 60 && r.changes == 1, r);
+        Check("too much at 4x", r.scale == 3 && r.late < 250 && r.changes < 20, r);
     }
     { // every second frame heavy: its average is fine, half its frames are late
         Controller c;
         const auto r = Play(c, 3600, [](int i, int s) { return i % 2 ? 6.0 : 4.0 + 3.0 * s; });
-        Check("heavy every second frame", r.scale == 3 && r.late < 30, r);
+        Check("heavy every second frame", r.scale == 3 && r.late < 90, r);
     }
     { // a heavy stretch, then light again: back up
         Controller c;
         const auto r = Play(c, 6000, [](int i, int s) { return (i < 1200 ? 6.0 : 2.0) + 2.5 * (s - 1); });
-        Check("heavy, then light", r.scale == 4 && r.latest < 100, r);
+        Check("heavy, then light", r.scale == 4 && r.late == 0, r);
     }
     { // changes its mind every 8 s: it doesn't follow for ever
         Controller c;
@@ -72,16 +72,26 @@ int main() {
         const auto r = Play(c, 3600, [](int, int s) { return 15.0 + s; });
         Check("slow, more so when higher", r.scale == 1 && r.changes == 3, r);
     }
-    { // doubled both ways by the Saturn: the highest or its own, nothing between; and the other kind keeps its own
+    { // doubled both ways by the Saturn: the highest, a step between, or its own; and the other kind keeps its own
         Controller c;
         c.SetPicture(true, true);
-        auto r = Play(c, 1200, [](int, int s) { return s > 1 ? 15.0 : 12.0; });
-        Check("high resolution, too much", r.scale == 1 && r.changes == 1, r);
+        auto r = Play(c, 1200, [](int, int s) { return s > 1 ? 15.0 : 12.9; });
+        Check("high resolution, too much", r.scale == 1 && r.changes == 2, r);
         c.SetPicture(false, false);
         r = Play(c, 1200, [](int, int s) { return 2.0 * s; });
         Check("then an ordinary picture", r.scale == 4 && r.changes == 0, r);
         c.SetPicture(true, true);
         Check("and back", c.Scale() == 1, {c.Scale(), 0, 0, -1});
+    }
+    { // Virtua Fighter 2 in beta4: a hitch as a fight loads, over a game that is close to the limit; it comes back
+        Controller c;
+        c.SetPicture(true, true);
+        auto r = Play(c, 1500, [](int i, int s) { return i > 300 && i < 360 ? 18.0 : s == 4 ? 12.6 : s == 2 ? 12.3 : 12.0; });
+        Check("a hitch", r.changes > 0, r);
+        r = Play(c, 60 * 60, [](int, int s) { return s == 4 ? 12.6 : s == 2 ? 12.3 : 12.0; });
+        Check("back up after it", r.scale == 4, r);
+        r = Play(c, 3000, [](int i, int s) { return i > 300 && i < 320 ? 30.0 : s == 4 ? 12.6 : 12.0; });
+        Check("a short one", r.changes == 0, r);
     }
     { // a few long frames (loading, a save) change nothing
         Controller c;

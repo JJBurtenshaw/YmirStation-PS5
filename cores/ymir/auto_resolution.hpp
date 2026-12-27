@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Internal resolution's Auto: the highest one the console draws in time.
 //
-// It starts at the highest and measures every frame. Over the time there is, it steps down within a second or less; it
+// It starts at the highest and measures every frame. Over the time there is, it steps down within a second or so; it
 // steps up again only after a long stretch with room for what that step cost before, and waits longer each time a step
-// up turns out too much. Each kind of picture (ordinary, high-resolution, interlaced) keeps its own, as one game shows
+// up turns out too much. What a step cost counts for less as time goes by: it may have been the game loading. Each kind of picture (ordinary, high-resolution, interlaced) keeps its own, as one game shows
 // several: a menu in high resolution, then the game.
 #pragma once
 
@@ -17,12 +17,14 @@ namespace auto_resolution {
 // after. On the PS5, a game at 12.3 to 13.3 ms a frame was on time, and one at 14 ms late in every frame.
 inline constexpr double kAverageLimit = 0.80; // stepping down: the average over kWindow is above this,
 inline constexpr double kFrameLimit = 0.85;   // or kSlowFrames of the last window's frames are above this
-inline constexpr double kRoom = 0.72;         // stepping up: what the heavier frames should take higher up is below this
+inline constexpr double kRoom = 0.77;         // stepping up: what the heavier frames should take higher up is below this
 inline constexpr double kNoGain = 0.04;       // a lower one that saves less than this doesn't help
 
 inline constexpr int kWindow = 60;
 inline constexpr int kSlowFrames = 12;
 inline constexpr int kSettle = 10;       // frames after a change that aren't counted: it allocates and fills caches
+inline constexpr int kSettlePicture = 60; // and after the kind of picture changes: the game is loading what it shows
+inline constexpr int kOverWindows = 2;   // over the time, in a row, before a step down: not for a hitch
 inline constexpr int kCalmWindows = 5;   // with room, before a step up
 inline constexpr int kMaxCalmWindows = 160;
 inline constexpr int kTrialWindows = 10; // a step up undone within these was too much
@@ -39,6 +41,7 @@ public:
         if (kind != m_kind) {
             m_kind = kind;
             Restart();
+            m_settle = kSettlePicture;
         }
     }
 
@@ -59,6 +62,7 @@ public:
         }
         const double share = time / period;
         m_sum += share;
+        m_capped += std::min(share, 1.0); // a few very long frames are not a slow game
         m_slow += share > kFrameLimit;
         m_shares[m_frames++] = share;
         const bool full = m_frames >= kWindow;
@@ -66,11 +70,11 @@ public:
             return Change::None;
         }
         const double average = m_sum / m_frames;
-        const bool over = m_slow >= kSlowFrames || average > kAverageLimit;
+        const bool over = m_slow >= kSlowFrames || m_capped / m_frames > kAverageLimit;
         const double heavy = Heavy();
         const int frames = m_frames;
         m_average = average * period;
-        m_sum = 0;
+        m_sum = m_capped = 0;
         m_slow = m_frames = 0;
         return Decide(m_kinds[m_kind], heavy, over, frames);
     }
@@ -82,6 +86,7 @@ private:
         double before = 0;             // the heavier frames before the last step down, until its cost is known
         double descentCost = 0;        // the heavier frames where this way down started
         bool descending = false;
+        int over = 0;                  // windows over the time, in a row
         int calm = 0;                  // windows with room, in a row
         int wait = kCalmWindows;       // how many a step up takes
         int trial = 0;                 // windows left of the last step up's trial
@@ -101,21 +106,21 @@ private:
         return sum / (last - first);
     }
 
-    // A picture doubled both ways is drawn at the same size by 2x, 3x and 4x.
+    // A picture doubled both ways is drawn at the same size by 3x and 4x.
     int Below(int scale) const {
-        return m_kind == 3 ? 1 : scale - 1;
+        return m_kind == 3 && scale == 4 ? 2 : scale - 1;
     }
     int Above(int scale) const {
-        return m_kind == 3 ? 4 : scale + 1;
+        return m_kind == 3 && scale == 2 ? 4 : scale + 1;
     }
 
     void Restart() {
-        m_sum = 0;
+        m_sum = m_capped = 0;
         m_slow = m_frames = 0;
         m_settle = kSettle;
         m_kinds[m_kind].before = 0;
         m_kinds[m_kind].descending = false;
-        m_kinds[m_kind].calm = 0;
+        m_kinds[m_kind].over = m_kinds[m_kind].calm = 0;
     }
 
     Change Decide(Kind &kind, double heavy, bool over, int frames) {
@@ -125,6 +130,9 @@ private:
         }
         if (over) {
             kind.calm = 0;
+            if (++kind.over < kOverWindows && kind.trial == 0 && !kind.descending) {
+                return Change::None;
+            }
             if (kind.pinned > 0) {
                 kind.pinned -= frames;
                 return Change::None;
@@ -156,6 +164,7 @@ private:
             return Change::Slow;
         }
         kind.descending = false;
+        kind.over = 0;
         kind.pinned = std::max(kind.pinned - frames, 0);
         if (kind.trial > 0 && --kind.trial == 0) {
             kind.wait = std::max(kind.wait / 2, kCalmWindows); // it held
@@ -163,7 +172,9 @@ private:
         if (kind.scale == 4) {
             return Change::None;
         }
-        kind.calm = heavy + kind.cost[Above(kind.scale)] < kRoom ? kind.calm + 1 : 0;
+        double &cost = kind.cost[Above(kind.scale)];
+        kind.calm = heavy + cost < kRoom ? kind.calm + 1 : 0;
+        cost *= 1 - 0.5 / kind.wait;
         if (kind.calm < kind.wait) {
             return Change::None;
         }
@@ -177,7 +188,7 @@ private:
     std::array<Kind, 4> m_kinds{};
     int m_kind = 0;
     std::array<double, kWindow> m_shares{};
-    double m_sum = 0, m_average = 0;
+    double m_sum = 0, m_capped = 0, m_average = 0;
     int m_frames = 0, m_slow = 0, m_settle = kSettle;
 };
 

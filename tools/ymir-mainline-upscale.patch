@@ -21,10 +21,49 @@ index 7bf5fa0f..b183eb81 100644
      // Threading
  
 diff --git a/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp b/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
-index caf62a61..0658bf5c 100644
+index caf62a61..67632d4d 100644
 --- a/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
 +++ b/libs/ymir-core/include/ymir/hw/vdp/vdp_configs.hpp
-@@ -25,6 +25,11 @@ struct Enhancements {
+@@ -11,9 +11,38 @@
+ #include <ymir/core/types.hpp>
+ 
+ #include <array>
++#include <atomic>
++#include <chrono>
+ 
+ namespace ymir::vdp::config {
+ 
++/// @brief Where the software renderer's time goes, in nanoseconds added up until they are taken: for a log.
++struct RenderTimes {
++    std::atomic<uint64> waitVDP1{0};    // the emulation, waiting for the VDP1's thread as the framebuffers swap
++    std::atomic<uint64> waitVDP2{0};    // and for the VDP2's, at the end of the frame
++    std::atomic<uint64> gather{0};      // larger pictures: the VDP2's thread, gathering lines
++    std::atomic<uint64> gatherWait{0};  // that thread, composing with the others or waiting for them
++    std::atomic<uint64> compose{0};     // composing, on all threads
++    std::atomic<uint64> shapes{0};      // drawing shapes, on all threads
++    std::atomic<uint64> stops{0};       // (a count) lines composed early, as the game wrote what they read
++
++    /// @brief Adds the time until it goes out of scope.
++    class Timer {
++    public:
++        explicit Timer(std::atomic<uint64> &to)
++            : m_to(to) {}
++        ~Timer() {
++            m_to.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - m_start).count(),
++                           std::memory_order_relaxed);
++        }
++
++    private:
++        using Clock = std::chrono::steady_clock;
++        std::atomic<uint64> &m_to;
++        Clock::time_point m_start = Clock::now();
++    };
++};
++
+ /// @brief Graphics enhancements configuration.
+ struct Enhancements {
+     /// @brief Enable or disable deinterlacing of double-density interlaced frames.
+@@ -25,6 +54,14 @@ struct Enhancements {
      /// with half-transparency on top of other graphics.
      bool transparentMeshes = false;
  
@@ -32,6 +71,9 @@ index caf62a61..0658bf5c 100644
 +    /// 0 is off (Ymir's own rendering), 2 to 4 enlarge the picture. 1 goes through the same code without enlarging it, to
 +    /// compare it with Ymir's.
 +    uint8 resolutionScale = 0;
++
++    /// @brief The software renderer's times.
++    static inline RenderTimes times;
 +
      /// @brief Determines if any enhancement is enabled:
      /// - `deinterlace` is set to `true`
@@ -125,7 +167,7 @@ index 66b55bd7..1ff46080 100644
  
  /// @brief Converts a decimal string into an integer.
 diff --git a/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp b/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
-index dcd2d323..388ef835 100644
+index dcd2d323..d0fd0ddf 100644
 --- a/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
 +++ b/libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp
 @@ -10,6 +10,8 @@
@@ -165,16 +207,22 @@ index dcd2d323..388ef835 100644
      }
  }
  
-@@ -471,6 +480,8 @@ void SoftwareVDPRenderer::VDP1SwapFramebuffer() {
+@@ -469,8 +478,13 @@ void SoftwareVDPRenderer::VDP1EraseFramebuffer(uint64 cycles) {
+ void SoftwareVDPRenderer::VDP1SwapFramebuffer() {
+     if (m_threadedVDP1Rendering) {
          m_vdp1RenderingContext.EnqueueEvent(VDP1RenderEvent::SwapBuffers());
-         m_vdp1RenderingContext.swapBuffersSignal.Wait();
+-        m_vdp1RenderingContext.swapBuffersSignal.Wait();
++        {
++            const config::RenderTimes::Timer timer{m_enhancements.times.waitVDP1};
++            m_vdp1RenderingContext.swapBuffersSignal.Wait();
++        }
          m_vdp1RenderingContext.swapBuffersSignal.Reset();
 +    } else if (m_upscaler) {
 +        m_upscaler->VDP1Finish();
      }
      if (m_threadedVDP2Rendering) {
          m_vdp2RenderingContext.EnqueueEvent(VDP2RenderEvent::VDP1SwapFramebuffer());
-@@ -499,6 +510,8 @@ void SoftwareVDPRenderer::VDP1ExecuteCommand(uint32 cmdAddress, VDP1Command::Con
+@@ -499,6 +513,8 @@ void SoftwareVDPRenderer::VDP1ExecuteCommand(uint32 cmdAddress, VDP1Command::Con
  void SoftwareVDPRenderer::VDP1EndFrame() {
      if (m_threadedVDP1Rendering) {
          m_vdp1RenderingContext.EnqueueEvent(VDP1RenderEvent::EndDraw());
@@ -183,7 +231,7 @@ index dcd2d323..388ef835 100644
      }
      Callbacks.VDP1DrawFinished();
  }
-@@ -524,6 +537,9 @@ void SoftwareVDPRenderer::VDP2UpdateResolution(uint32 h, uint32 v, bool exclusiv
+@@ -524,6 +540,9 @@ void SoftwareVDPRenderer::VDP2UpdateResolution(uint32 h, uint32 v, bool exclusiv
          color |= m_state.state2.lineBackLayerState.backColor.u32;
      }
      std::fill_n(m_framebuffer.begin(), m_HRes * m_VRes, color);
@@ -193,7 +241,7 @@ index dcd2d323..388ef835 100644
  }
  
  void SoftwareVDPRenderer::VDP2SetField(bool odd) {
-@@ -552,6 +568,9 @@ void SoftwareVDPRenderer::VDP2RenderLine(uint32 y) {
+@@ -552,6 +571,9 @@ void SoftwareVDPRenderer::VDP2RenderLine(uint32 y) {
          m_state.state2.CalcAccessPatterns(m_state.regs2, m_vdp2AccessPatternsConfig);
          m_state.state2.CalcVCellScrollDelay(m_state.regs2);
      } else {
@@ -203,7 +251,15 @@ index dcd2d323..388ef835 100644
          const bool interlaced = m_state.regs2.TVMD.IsInterlaced();
          VDP2PrepareLine(y);
          (this->*m_fnVDP2DrawLine)(y, false);
-@@ -569,7 +588,18 @@ void SoftwareVDPRenderer::VDP2EndFrame() {
+@@ -565,11 +587,25 @@ void SoftwareVDPRenderer::VDP2RenderLine(uint32 y) {
+ void SoftwareVDPRenderer::VDP2EndFrame() {
+     if (m_threadedVDP2Rendering) {
+         m_vdp2RenderingContext.EnqueueEvent(VDP2RenderEvent::VDP2EndFrame());
+-        m_vdp2RenderingContext.renderFinishedSignal.Wait();
++        {
++            const config::RenderTimes::Timer timer{m_enhancements.times.waitVDP2};
++            m_vdp2RenderingContext.renderFinishedSignal.Wait();
++        }
          m_vdp2RenderingContext.renderFinishedSignal.Reset();
      }
      Callbacks.VDP2DrawFinished();
@@ -223,7 +279,7 @@ index dcd2d323..388ef835 100644
  }
  
  // -----------------------------------------------------------------------------
-@@ -619,7 +649,12 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+@@ -619,7 +655,12 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
              const auto &event = events[i];
              using EvtType = VDP1RenderEvent::Type;
              switch (event.type) {
@@ -237,7 +293,7 @@ index dcd2d323..388ef835 100644
  
              case EvtType::EraseFramebuffer: {
                  if (event.erase.cycles == 0) {
-@@ -634,6 +669,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+@@ -634,6 +675,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
              case EvtType::SwapBuffers: {
                  const auto fbIndex = m_state.fbIndex.draw;
                  m_state.mem1.FBRAM[fbIndex] = rctx.vdp1.mem.FBRAM[fbIndex];
@@ -247,7 +303,7 @@ index dcd2d323..388ef835 100644
                  rctx.vdp1.regs.LatchEraseParameters();
                  rctx.swapBuffersSignal.Set();
                  break;
-@@ -641,6 +679,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+@@ -641,6 +685,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
              case EvtType::EndDraw: {
                  const auto fbIndex = m_state.fbIndex.draw;
                  m_state.mem1.FBRAM[fbIndex] = rctx.vdp1.mem.FBRAM[fbIndex];
@@ -257,7 +313,7 @@ index dcd2d323..388ef835 100644
                  break;
              }
              case EvtType::Command: (this->*m_fnVDP1HandleCommand)(event.command.address, event.command.control); break;
-@@ -656,6 +697,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+@@ -656,6 +703,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
                  if (m_enhancements.deinterlace && m_state.regs2.TVMD.IsInterlaced()) {
                      m_altFBRAM[fbIndex][event.write.address] = event.write.value;
                  }
@@ -267,7 +323,7 @@ index dcd2d323..388ef835 100644
                  break;
              }
              case EvtType::FBRAMWriteWord: {
-@@ -665,6 +709,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+@@ -665,6 +715,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
                  if (m_enhancements.deinterlace && m_state.regs2.TVMD.IsInterlaced()) {
                      util::WriteBE<uint16>(&m_altFBRAM[fbIndex][event.write.address], event.write.value);
                  }
@@ -277,7 +333,7 @@ index dcd2d323..388ef835 100644
                  break;
              }
              case EvtType::RegWrite: rctx.vdp1.regs.Write<false>(event.write.address, event.write.value); break;
-@@ -673,6 +720,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
+@@ -673,6 +726,9 @@ void SoftwareVDPRenderer::VDP1RenderThread() {
              case EvtType::PostLoadStateSync:
                  rctx.vdp1.regs = m_state.regs1;
                  rctx.vdp1.mem = m_state.mem1;
@@ -287,22 +343,50 @@ index dcd2d323..388ef835 100644
                  rctx.postLoadSyncSignal.Set();
                  break;
  
-@@ -699,6 +749,14 @@ void SoftwareVDPRenderer::VDP2RenderThread() {
+@@ -699,6 +755,42 @@ void SoftwareVDPRenderer::VDP2RenderThread() {
          for (size_t i = 0; i < count; ++i) {
              const auto &event = events[i];
              using EvtType = VDP2RenderEvent::Type;
 +            if (m_upscaler) {
 +                // The lines gathered for it are composed before what they read changes: everything but the registers,
-+                // which they have their own copy of (the colour RAM's mode apart)
-+                const bool reg = event.type == EvtType::VDP2RegWrite && event.write.address != 0x00E;
-+                if (event.type != EvtType::VDP2DrawLine && event.type != EvtType::VDP1WriteTVMR && !reg) {
-+                    m_upscaler->VDP2Flush();
++                // which they have their own copy of (the colour RAM's mode apart). Games write a lot that is there
++                // already.
++                const auto &mem2 = rctx.vdp2.mem;
++                switch (event.type) {
++                case EvtType::VDP2DrawLine: [[fallthrough]];
++                case EvtType::VDP1WriteTVMR: break;
++                case EvtType::VDP2RegWrite:
++                    if (event.write.address == 0x00E) {
++                        m_upscaler->VDP2Flush();
++                    }
++                    break;
++                case EvtType::VDP2VRAMWriteByte:
++                    if (mem2.VRAM[event.write.address] != static_cast<uint8>(event.write.value)) {
++                        m_upscaler->VDP2VRAMWritten(event.write.address);
++                    }
++                    break;
++                case EvtType::VDP2VRAMWriteWord:
++                    if (util::ReadBE<uint16>(&mem2.VRAM[event.write.address]) != event.write.value) {
++                        m_upscaler->VDP2VRAMWritten(event.write.address);
++                    }
++                    break;
++                case EvtType::VDP2CRAMWriteByte:
++                    if (mem2.CRAM[event.write.address] != static_cast<uint8>(event.write.value)) {
++                        m_upscaler->VDP2Stop();
++                    }
++                    break;
++                case EvtType::VDP2CRAMWriteWord:
++                    if (util::ReadBE<uint16>(&mem2.CRAM[event.write.address]) != event.write.value) {
++                        m_upscaler->VDP2Stop();
++                    }
++                    break;
++                default: m_upscaler->VDP2Flush(); break;
 +                }
 +            }
              switch (event.type) {
              case EvtType::Reset:
                  rctx.Reset();
-@@ -718,6 +776,9 @@ void SoftwareVDPRenderer::VDP2RenderThread() {
+@@ -718,6 +810,9 @@ void SoftwareVDPRenderer::VDP2RenderThread() {
              case EvtType::VDP2UpdateEnabledBGs: VDP2UpdateEnabledBGs(); break;
              case EvtType::VDP2DrawLine: //
              {
@@ -312,7 +396,7 @@ index dcd2d323..388ef835 100644
                  const bool deinterlaceRender = m_enhancements.deinterlace;
                  const bool threadedDeinterlacer = m_threadedDeinterlacer;
                  const bool interlaced = rctx.vdp2.regs.TVMD.IsInterlaced();
-@@ -967,6 +1028,10 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP1DoEraseFramebuffer(uint64 cycles) {
+@@ -967,6 +1062,10 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP1DoEraseFramebuffer(uint64 cycles) {
  
      const bool mirror = m_enhancements.deinterlace && doubleDensity;
  
@@ -323,7 +407,7 @@ index dcd2d323..388ef835 100644
      static constexpr uint64 kCyclesPerWrite = 1;
  
      for (uint32 y = y1; y <= y3; y++) {
-@@ -1442,6 +1507,9 @@ template <bool deinterlace, bool transparentMeshes>
+@@ -1442,6 +1541,9 @@ template <bool deinterlace, bool transparentMeshes>
  FORCE_INLINE void SoftwareVDPRenderer::VDP1PlotTexturedQuad(uint32 cmdAddress, VDP1Command::Control control,
                                                              VDP1Command::Size size, CoordS32 coordA, CoordS32 coordB,
                                                              CoordS32 coordC, CoordS32 coordD) {
@@ -333,7 +417,7 @@ index dcd2d323..388ef835 100644
      if (VDP1IsQuadSystemClipped<deinterlace>(coordA, coordB, coordC, coordD)) {
          return;
      }
-@@ -1785,6 +1853,9 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawPolygon(uint32 cmdAddress) {
+@@ -1785,6 +1887,9 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawPolygon(uint32 cmdAddress) {
                                     "{:04X}, gouraud table {:05X}, CMDPMOD = {:04X}",
                                     cmdAddress, xa, ya, xb, yb, xc, yc, xd, yd, color, gouraudTable, mode.u16);
  
@@ -343,7 +427,7 @@ index dcd2d323..388ef835 100644
      if (VDP1IsQuadSystemClipped<deinterlace>(coordA, coordB, coordC, coordD)) {
          return;
      }
-@@ -1899,6 +1970,12 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawPolylines(uint32 cmdAddress) {
+@@ -1899,6 +2004,12 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawPolylines(uint32 cmdAddress) {
          "[{:05X}] Draw polylines: {}x{} - {}x{} - {}x{} - {}x{}, color {:04X}, gouraud table {:05X}, CMDPMOD = {:04X}",
          cmdAddress, xa, ya, xb, yb, xc, yc, xd, yd, color, gouraudTable >> 3u, mode.u16);
  
@@ -356,7 +440,7 @@ index dcd2d323..388ef835 100644
      if (VDP1IsQuadSystemClipped<deinterlace>(coordA, coordB, coordC, coordD)) {
          return;
      }
-@@ -1967,6 +2044,9 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawLine(uint32 cmdAddress) {
+@@ -1967,6 +2078,9 @@ void SoftwareVDPRenderer::VDP1Cmd_DrawLine(uint32 cmdAddress) {
          "[{:05X}] Draw line: {}x{} - {}x{}, color {:04X}, gouraud table {:05X}, CMDPMOD = {:04X}", cmdAddress, xa, ya,
          xb, yb, color, gouraudTable, mode.u16);
  
@@ -366,7 +450,7 @@ index dcd2d323..388ef835 100644
      if (VDP1IsLineSystemClipped<deinterlace>(coordA, coordB)) {
          return;
      }
-@@ -2055,6 +2135,9 @@ FORCE_INLINE std::array<uint8, kVDP2VRAMSize> &SoftwareVDPRenderer::VDP2GetVRAM(
+@@ -2055,6 +2169,9 @@ FORCE_INLINE std::array<uint8, kVDP2VRAMSize> &SoftwareVDPRenderer::VDP2GetVRAM(
  }
  
  void SoftwareVDPRenderer::VDP2InitFrame() {
@@ -376,7 +460,7 @@ index dcd2d323..388ef835 100644
      const VDP2Regs &regs2 = VDP2GetRegs();
      if (!regs2.bgEnabled[5]) {
          VDP2InitNormalBG<0>(regs2);
-@@ -2073,7 +2156,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2InitNormalBG(const VDP2Regs &regs2) {
+@@ -2073,7 +2190,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2InitNormalBG(const VDP2Regs &regs2) {
      NBGLayerState &bgState = state2.nbgLayerStates[index];
      bgState.fracScrollX = 0;
      bgState.fracScrollY = 0;
@@ -386,7 +470,7 @@ index dcd2d323..388ef835 100644
          bgState.fracScrollY += bgParams.scrollIncV;
      }
  
-@@ -2111,8 +2195,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2UpdateLineScreenScroll(uint32 y, cons
+@@ -2111,8 +2229,8 @@ FORCE_INLINE void SoftwareVDPRenderer::VDP2UpdateLineScreenScroll(uint32 y, cons
      };
  
      size_t count = 1;
@@ -397,7 +481,7 @@ index dcd2d323..388ef835 100644
          ++count;
      }
      for (size_t i = 0; i < count; ++i) {
-@@ -5440,6 +5524,8 @@ FORCE_INLINE static SpriteData::Special GetSpecialPattern(uint16 rawData) {
+@@ -5440,6 +5558,8 @@ FORCE_INLINE static SpriteData::Special GetSpecialPattern(uint16 rawData) {
      }
  }
  
@@ -406,7 +490,7 @@ index dcd2d323..388ef835 100644
  template <bool applyMesh>
  FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const VDP2Regs &regs2, const VDP1RegTVMR &tvmr,
                                                                           const SpriteFB &fbram, uint32 fbramOffset) {
-@@ -5460,10 +5546,14 @@ FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const V
+@@ -5460,10 +5580,14 @@ FLATTEN FORCE_INLINE SpriteData SoftwareVDPRenderer::VDP2FetchSpriteData(const V
          rawData = util::ReadBE<uint16>(&fbram[fbramOffset & 0x3FFFE]);
      }
  
@@ -422,7 +506,7 @@ index dcd2d323..388ef835 100644
      case 0x0:
          data.colorData = bit::extract<0, 10>(rawData);
          data.colorCalcRatio = bit::extract<11, 13>(rawData);
-@@ -5589,3 +5679,5 @@ FORCE_INLINE uint32 SoftwareVDPRenderer::VDP2GetY(uint32 y, const VDP2Regs &regs
+@@ -5589,3 +5713,5 @@ FORCE_INLINE uint32 SoftwareVDPRenderer::VDP2GetY(uint32 y, const VDP2Regs &regs
  }
  
  } // namespace ymir::vdp

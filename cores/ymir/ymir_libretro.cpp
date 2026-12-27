@@ -388,6 +388,10 @@ auto_resolution::Controller auto_scale;
 bool auto_scale_on = false;
 int resolution_scale = 1;
 int runs_per_frame = 1;
+// The frames since the last line of the log on where their time goes
+constexpr int kTimedFrames = 900;
+int timed_frames = 0;
+double timed_ms = 0;
 
 // The internal resolution (cores/ymir/upscale, which tools/build-ymir.sh adds to Ymir): 0 is Ymir's own rendering.
 // A Ymir without it stays at the Saturn's.
@@ -424,6 +428,25 @@ void ApplyLiveOptions() {
     });
 }
 
+// Where the frames' time went, on average since the last time: the emulation's waits for the drawing are inside a frame's
+// time, the rest is other threads'.
+template <typename E = ymir::vdp::config::Enhancements>
+void LogRenderTimes() {
+    if constexpr (requires { E::times; }) {
+        const int frames = std::max(std::exchange(timed_frames, 0), 1);
+        const double total = std::exchange(timed_ms, 0.0);
+        const auto take = [&](auto &value) { return value.exchange(0) / 1e6 / frames; };
+        auto &t = E::times;
+        const double wait1 = take(t.waitVDP1), wait2 = take(t.waitVDP2), gather = take(t.gather),
+                     gather_wait = take(t.gatherWait), compose = take(t.compose), shapes = take(t.shapes);
+        Log(RETRO_LOG_INFO,
+            "drawing at %dx: %.1f ms a frame, of it waiting for the VDP1 %.1f and the VDP2 %.1f; threads: VDP2 gathering "
+            "%.1f and waiting %.1f, composing %.1f, shapes %.1f; %.1f early stops a frame",
+            resolution_scale, total / frames, wait1, wait2, gather, gather_wait, compose, shapes,
+            double(t.stops.exchange(0)) / frames);
+    }
+}
+
 // After a frame that took `ms`: Auto's resolution for the next. Every change is logged, with why.
 void FollowAutoResolution(double ms) {
     using auto_resolution::Change;
@@ -438,6 +461,7 @@ void FollowAutoResolution(double ms) {
     if (scale == resolution_scale) {
         return;
     }
+    LogRenderTimes();
     const int before = std::exchange(resolution_scale, scale);
     saturn->VDP.ModifyEnhancements(SetPictureEnhancements);
     Log(RETRO_LOG_INFO, "internal resolution (Automatic): %dx, from %dx, for a %ux%u picture: %s (%.1f ms a frame of %.1f)",
@@ -1285,6 +1309,10 @@ RETRO_API void retro_run(void) {
                 frame_width, frame_height, setting.c_str(),
                 setting == "auto" ? (interlaced ? ": on" : ": off") : "");
         }
+    }
+    timed_ms += run_time.count();
+    if (++timed_frames >= kTimedFrames) {
+        LogRenderTimes();
     }
     if (auto_scale_on) {
         FollowAutoResolution(run_time.count());

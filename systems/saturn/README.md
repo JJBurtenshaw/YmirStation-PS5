@@ -33,8 +33,8 @@ YmirStation is built to play Saturn games as the console does:
   the last sector of each track, where seeks and CD audio failed).
 - **Higher internal resolutions** (Settings > Display > Internal resolution, up to 4x): Ymir draws at the Saturn's own;
   YmirStation can draw polygons, textures and the floors and skies in perspective sharper. Automatic, the default,
-  picks the highest that keeps the game at full speed. High-resolution games (Virtua Fighter 2) are drawn at twice
-  their own, with both fields of the interlaced picture in every frame.
+  picks the highest that keeps the game at full speed. High-resolution games (Virtua Fighter 2) are drawn at up
+  to twice their own, with both fields of the interlaced picture in every frame.
 
 ## Highlights
 

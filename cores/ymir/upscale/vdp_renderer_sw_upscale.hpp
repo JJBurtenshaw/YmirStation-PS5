@@ -34,8 +34,8 @@
 
 namespace ymir::vdp {
 
-// Threads that wait for work: Run calls fn(unit, worker) for every unit, on them and on the caller, and returns when all
-// are done. One caller at a time.
+// Threads that wait for work: Start has fn(unit, worker) called for every unit on them and returns at once; Finish does
+// what is left of it on the caller too, and returns when all is done. Run is both. One caller at a time.
 class UpscaleWorkers {
 public:
     UpscaleWorkers(uint32 extraThreads, const char *name);
@@ -45,13 +45,20 @@ public:
         return static_cast<uint32>(m_threads.size()) + 1;
     }
 
-    void Run(uint32 units, const std::function<void(uint32 unit, uint32 worker)> &fn);
+    using Function = std::function<void(uint32 unit, uint32 worker)>;
+    void Start(uint32 units, Function fn); // finishes what was started before first
+    void Finish();
+    void Run(uint32 units, Function fn) {
+        Start(units, std::move(fn));
+        Finish();
+    }
 
 private:
     std::vector<std::thread> m_threads;
     std::mutex m_mutex;
     std::condition_variable m_begin, m_end;
-    const std::function<void(uint32, uint32)> *m_fn = nullptr;
+    Function m_fn;
+    bool m_started = false;
     uint32 m_generation = 0;
     uint32 m_busy = 0;
     uint32 m_units = 0;
@@ -96,7 +103,25 @@ struct SoftwareVDPRenderer::Upscaler {
     // Draws a line. False: this frame isn't drawn larger, and Ymir draws it.
     bool VDP2Line(uint32 y);
     // Composes the lines gathered so far: before anything they read changes, and at the end of the frame.
-    void VDP2Flush();
+    void VDP2Flush() {
+        VDP2Start();
+        const config::RenderTimes::Timer timer{Times().gatherWait};
+        m_vdp2Workers.Finish();
+    }
+    // The same in the middle of a frame, as the game changes what they read.
+    void VDP2Stop() {
+        if (m_lineCount > 0) {
+            Times().stops.fetch_add(1, std::memory_order_relaxed);
+        }
+        VDP2Flush();
+    }
+    // The game writes to the VDP2's memory: the same, where a line not composed yet reads it.
+    void VDP2VRAMWritten(uint32 address) {
+        if (((m_readsBanks[0] | m_readsBanks[1]) >> ((address >> 17) & 3)) & 1) {
+            VDP2Stop();
+            m_readsBanks = {};
+        }
+    }
 
     // The finished frame; null when it wasn't drawn larger.
     uint32 *Frame(uint32 &width, uint32 &height);
@@ -104,8 +129,17 @@ struct SoftwareVDPRenderer::Upscaler {
 private:
     SoftwareVDPRenderer &r;
 
+    static config::RenderTimes &Times() {
+        return config::Enhancements::times;
+    }
+
     uint32 HiResScale() const {
         return std::min(scale, kMaxHiResScale);
+    }
+    // Down, in double-density interlace. A picture that is wide too has four times the pixels: 2x is a step below 3x and
+    // 4x there, with both fields' lines as they are.
+    uint32 InterlacedScale(bool wide) const {
+        return wide && scale <= 2 ? 1 : HiResScale();
     }
 
     // --- VDP1
@@ -231,7 +265,10 @@ private:
     };
 
     static constexpr uint32 kLinesAtOnce = 16; // even: a line's two fields go together
-    std::vector<std::unique_ptr<Line>> m_lines;
+    // The lines being gathered, and those being composed meanwhile
+    std::array<std::vector<std::unique_ptr<Line>>, 2> m_lines;
+    std::array<uint32, 2> m_readsBanks{}; // the VRAM banks composing them reads, a bit each: a rotation background's
+    uint32 m_gathering = 0;
     uint32 m_lineCount = 0;
     std::vector<std::unique_ptr<Scratch>> m_scratch;
     uint32 m_frameWidth = 0;        // the frame's, in the Saturn's pixels; 0: not drawn larger
@@ -242,6 +279,8 @@ private:
     std::vector<uint32> m_frame;
     UpscaleWorkers m_vdp2Workers;
 
+    // Has the lines gathered so far composed, by the threads.
+    void VDP2Start();
     template <bool altField>
     void GatherLine(Line &line, const Line *mainField);
     void GatherRotation(Line &line, uint32 index);
