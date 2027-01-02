@@ -43,6 +43,7 @@ YmirStation is built to play Saturn games as the console does:
 - **Saturn controllers**: the Control Pad, the 3D Control Pad (the left stick, and the triggers as its analog L and R),
   the Virtua Gun (aim by pointing the DualSense, with a crosshair) and the Arcade Racer. **Automatic** picks the one
   the game's disc says it works with: the Virtua Gun for light-gun games, the 3D Control Pad for games that take it.
+- **A Logitech G29 steering wheel** in racing games, with its pedals and gear paddles (see *Racing wheel*).
 - **Cartridges**: RAM cartridges (1 and 4 MB, and the 6 MB development cartridge the Heart of Darkness prototype
   needs), the backup memory cartridge, and the ROM cartridges of The King of Fighters '95 and Ultraman, chosen by game
   from Ymir's game database.
@@ -56,6 +57,8 @@ YmirStation is built to play Saturn games as the console does:
 
 ## What's new
 
+- **Steering wheel**: a Logitech G29 plays the games made for the Saturn's Arcade Racer wheel, such as Daytona USA and
+  Sega Rally, and works the shelf and the menus (see *Racing wheel*). It hasn't been tried on a console with YmirStation yet.
 - **Ymir updated to its latest version** (mainline of 2026-12-17, after its 0.4.3 release). Games that wouldn't start
   now do: Photo Genic, Super Tempo, Tennis Arena, Shutsudou! Miniskirt Police, SD Gundam G Century S, the Yuukyuu
   Gensoukyoku games and more than a dozen others, and The House of the Dead and Maximum Force get past the SEGA licence screen. Also
@@ -233,6 +236,30 @@ Options is Start. If the shots land beside the crosshair, use the game's own gun
 and Maximum Force have one in their options): it's kept in the game's save. Two players: with a second controller connected, a light-gun game gets a second Virtua Gun in port 2,
 aimed with player 2's controller the same way, its crosshair in the next colour along.
 
+### Racing wheel
+
+A **Logitech G29** (its switch on **PS4** or **PS5**) plays as player 1 beside the DualSense. Plug it in and let it finish
+its calibration spin before starting a game. The game sees the Saturn controller that suits it best (Settings > Controls >
+Player 1 controller on Automatic). There is no force feedback.
+
+| G29 | Arcade Racer | 3D Control Pad (Daytona USA CCE, Sega Touring Car) | Control Pad |
+|---|---|---|---|
+| Wheel | the wheel | the stick | left and right |
+| Gas, brake | C, Z | R, L (analog) | C, B |
+| Left, right paddle | gear down, gear up (the D-pad's up, down) | the game's gear buttons | L, R |
+| Cross, Circle, Square, Triangle | A, B, X, Y | A, B, X, Y | A, B, X, Y |
+| L2, R2 | the brake, the gas floored | the same | the same |
+| Options | Start | Start | Start |
+
+**Settings > Controls > Steering wheel**: Automatic uses it in games made for the Arcade Racer, *Every game* in the others
+too. *Wheel rotation* (270° at first), *Wheel gas pedal*, *Wheel brake pedal* and *Wheel paddles* change how it plays,
+for one game with L2 / R2 at the top of Settings. The PS5 can take a few seconds to find the wheel once a game starts; a
+notice says when it's connected.
+
+**In the menus**: the wheel's D-pad and buttons work the shelf, the settings and the game menu (L3 + R3 on the wheel opens
+it; Cross confirms, Circle goes back). *Steering wheel* off leaves the wheel alone everywhere. Don't run the WheelPad
+payload at the same time: it takes the wheel over and shows it as a DualSense instead.
+
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
 reset it. The game menu (save states, discs, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad.
@@ -293,6 +320,9 @@ of `cores/ymir/upscale` (hooked in by `tools/ymir-mainline-upscale.patch`). The 
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
 - Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
   bezels from [The Bezel Project](https://github.com/thebezelproject).
+- **Racing wheel**: how the console reports a G29 was found by Shadow1363's
+  [WheelSupport](https://github.com/Shadow1363/WheelSupport) (GPL-3.0) and thenayr's
+  [VIVR](https://github.com/thenayr/vivr) (GPL-3.0).
 - Everything else, with its licence: [`systems/saturn/THIRD-PARTY.txt`](systems/saturn/THIRD-PARTY.txt).
 
 **Made with AI.** YmirStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on
